@@ -4,7 +4,6 @@ import (
 	"errors"
 	"flag"
 	"io"
-	"path/filepath"
 )
 
 func getCmd(args []string) error {
@@ -27,8 +26,7 @@ func getCmd(args []string) error {
 	if fs.NArg() == 2 {
 		dst = fs.Arg(1)
 	}
-	// A Windows drive letter is a local volume, not an S3 account reference.
-	if isS3(dst) && filepath.VolumeName(dst) == "" {
+	if isS3(dst) {
 		return errors.New("get destination must be a local path")
 	}
 	return cpS3ToLocal(src, dst, *recursive, *prefixMode, *skipExisting)

@@ -4,7 +4,6 @@ import (
 	"errors"
 	"flag"
 	"io"
-	"path/filepath"
 )
 
 func putCmd(args []string) error {
@@ -19,7 +18,7 @@ func putCmd(args []string) error {
 		return errors.New("usage: scc put [-r] [--skip-existing] <local-source> <S3-destination>")
 	}
 	src, dst := fs.Arg(0), fs.Arg(1)
-	if isS3(src) && filepath.VolumeName(src) == "" {
+	if isS3(src) {
 		return errors.New("put source must be a local path")
 	}
 	if !isS3(dst) {

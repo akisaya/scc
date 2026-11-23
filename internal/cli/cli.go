@@ -3,6 +3,7 @@ package cli
 import (
 	"context"
 	"fmt"
+	"path/filepath"
 	"strings"
 
 	"github.com/akisaya/scc/internal/config"
@@ -138,7 +139,21 @@ func parseTarget(s string) (target, error) {
 
 func isS3(s string) bool {
 	i := strings.Index(s, ":")
-	return i > 0 && !strings.Contains(s[:i], "/")
+	if i <= 0 || strings.ContainsAny(s[:i], "/\\") {
+		return false
+	}
+	// The explicit bucket form wins even for one-letter account names on Windows.
+	if strings.HasPrefix(s[i+1:], "//") {
+		return true
+	}
+	if filepath.IsAbs(s) {
+		return false
+	}
+	// Also recognize unambiguous Windows absolute paths when supplied on Unix.
+	if i == 1 && len(s) > 2 && s[2] == '\\' && ((s[0] >= 'A' && s[0] <= 'Z') || (s[0] >= 'a' && s[0] <= 'z')) {
+		return false
+	}
+	return true
 }
 
 // clientFor resolves an account from the config file.

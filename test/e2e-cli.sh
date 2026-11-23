@@ -25,6 +25,8 @@ B=bucket$RANDOM
 "$BIN" accounts add plain -endpoint "$ENDPOINT" -access-key "$AK" -secret-key "$SK" >/dev/null || fail=$((fail+1))
 check "accounts file is 0600" "1" "$(find "$SCC_CONFIG" -maxdepth 0 -perm 600 | wc -l | tr -d ' ')"
 check "accounts list" "2" "$("$BIN" accounts list | grep -cE '^(local|plain)')"
+check "account removal rejects extra arguments" "1" "$("$BIN" accounts rm plain local 2>&1 | grep -c 'usage: scc accounts rm')"
+check "invalid removal leaves both accounts" "2" "$("$BIN" accounts list | grep -cE '^(local|plain)')"
 
 "$BIN" mb "local://$B" || fail=$((fail+1))
 check "buckets" "1" "$("$BIN" buckets local | grep -c "^$B$")"
@@ -89,12 +91,23 @@ check "put skip-existing preserves remote object" "hello scc" "$("$BIN" cat loca
 "$BIN" put "$T/tree" local:/put/tree -r >/dev/null || fail=$((fail+1))
 check "put uploads directory contents" "two" "$("$BIN" cat local:/put/tree/sub/2.txt)"
 check "put directory omits source directory name" "one" "$("$BIN" cat local:/put/tree/1.txt)"
+mkdir -p "$T/links"
+echo "hello linked file" > "$T/link-target.txt"
+ln -s ../link-target.txt "$T/links/alias.txt"
+ln -s . "$T/links/cycle"
+ln -s links "$T/links-entry"
+"$BIN" put -r "$T/links-entry" local:/put/links >/dev/null || fail=$((fail+1))
+check "put follows file symlink content" "hello linked file" "$("$BIN" cat local:/put/links/alias.txt)"
+check "put skips nested directory symlinks" "1" "$("$BIN" ls -r local:/put/links | wc -l | tr -d ' ')"
 check "put help" "1" "$("$BIN" put --help | grep -c 'usage: scc put')"
 "$BIN" rm -r local:/put >/dev/null || fail=$((fail+1))
 
 mkdir -p "$T/out"
 "$BIN" cp -r "local:/tree" "$T/out" >/dev/null || fail=$((fail+1))
 check "recursive download" "two" "$(cat "$T/out/sub/2.txt" 2>/dev/null)"
+"$BIN" get -r local: "$T/bucket-backup" >/dev/null || fail=$((fail+1))
+check "get downloads default bucket root" "hello scc" "$(cat "$T/bucket-backup/docs/a.txt" 2>/dev/null)"
+check "bucket root download includes nested objects" "two" "$(cat "$T/bucket-backup/tree/sub/2.txt" 2>/dev/null)"
 
 # Path selection and recursion are independent; raw prefix matching is explicit.
 for key in abc.txt abc.txt.bak abc.txt/child.txt docs/a.txt docs/sub/b.txt docs-old/c.txt; do

@@ -48,8 +48,8 @@ func cpS3ToLocal(src, dst string, recursive, prefixMode, skipExisting bool) erro
 	if err != nil {
 		return err
 	}
-	if t.key == "" {
-		return errors.New("source needs a key or a prefix")
+	if t.bucket == "" {
+		return errors.New("source needs a bucket; specify <account>://bucket or configure a default bucket")
 	}
 	ctx := ctx()
 	// HEAD shares the permission used by GET, so copying a file needs no listing access.
@@ -62,7 +62,7 @@ func cpS3ToLocal(src, dst string, recursive, prefixMode, skipExisting bool) erro
 
 	if selected.object != nil {
 		target := dst
-		if fi, err := os.Stat(dst); (err == nil && fi.IsDir()) || strings.HasSuffix(dst, string(os.PathSeparator)) {
+		if fi, err := os.Stat(dst); (err == nil && fi.IsDir()) || strings.HasSuffix(dst, "/") || strings.HasSuffix(dst, string(os.PathSeparator)) {
 			target = filepath.Join(dst, path.Base(t.key))
 		}
 		progress := newTransfer("downloaded", 1)
@@ -162,7 +162,11 @@ func download(ctx context.Context, c *s3x.Client, bucket string, object s3x.Obje
 		// Chunked responses still have the length obtained from HEAD or listing.
 		expected = &object.Size
 	}
-	n, err := saveDownload(dst, out.Body, expected, progress)
+	n, err := saveDownload(dst, out.Body, expected, progress, skipExisting)
+	if errors.Is(err, errDestinationExists) {
+		progress.skip(dst)
+		return nil
+	}
 	if err != nil {
 		return err
 	}
@@ -185,36 +189,49 @@ func cpLocalToS3(src, dst string, recursive, skipExisting bool) error {
 		return err
 	}
 	if !fi.IsDir() {
+		if !fi.Mode().IsRegular() {
+			return fmt.Errorf("source %q is not a regular file", src)
+		}
 		key := t.key
 		if key == "" || strings.HasSuffix(key, "/") {
 			key = joinKey(key, filepath.Base(src))
 		}
 		progress := newTransfer("uploaded", 1)
 		defer progress.finish()
-		return upload(ctx, c, t.bucket, key, src, fi.Size(), skipExisting, progress)
+		return upload(ctx, c, t.bucket, key, src, skipExisting, progress)
 	}
 	if !recursive {
 		return fmt.Errorf("%s is a directory, pass -r", src)
 	}
 	type job struct {
 		path, key string
-		size      int64
 	}
 	var jobs []job
-	err = filepath.WalkDir(src, func(p string, d os.DirEntry, err error) error {
+	walkRoot, err := filepath.EvalSymlinks(src)
+	if err != nil {
+		return err
+	}
+	err = filepath.WalkDir(walkRoot, func(p string, d os.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
 			return err
 		}
-		rel, err := filepath.Rel(src, p)
+		info, err := os.Stat(p)
+		if err != nil {
+			return fmt.Errorf("read upload source %q: %w", p, err)
+		}
+		if info.IsDir() && d.Type()&os.ModeSymlink != 0 {
+			fmt.Fprintf(os.Stderr, "skipped directory symlink %q (not traversed)\n", p)
+			return nil
+		}
+		if !info.Mode().IsRegular() {
+			return fmt.Errorf("source %q is not a regular file", p)
+		}
+		rel, err := filepath.Rel(walkRoot, p)
 		if err != nil {
 			return err
 		}
 		key := joinKey(t.key, filepath.ToSlash(rel))
-		info, err := d.Info()
-		if err != nil {
-			return err
-		}
-		jobs = append(jobs, job{p, key, info.Size()})
+		jobs = append(jobs, job{filepath.Join(src, rel), key})
 		return nil
 	})
 	if err != nil {
@@ -223,14 +240,14 @@ func cpLocalToS3(src, dst string, recursive, skipExisting bool) error {
 	progress := newTransfer("uploaded", len(jobs))
 	defer progress.finish()
 	for _, job := range jobs {
-		if err := upload(ctx, c, t.bucket, job.key, job.path, job.size, skipExisting, progress); err != nil {
+		if err := upload(ctx, c, t.bucket, job.key, job.path, skipExisting, progress); err != nil {
 			return err
 		}
 	}
 	return nil
 }
 
-func upload(ctx context.Context, c *s3x.Client, bucket, key, src string, size int64, skipExisting bool, progress *transfer) error {
+func upload(ctx context.Context, c *s3x.Client, bucket, key, src string, skipExisting bool, progress *transfer) error {
 	if skipExisting {
 		exists, err := remoteFileExists(ctx, c, bucket, key)
 		if err != nil {
@@ -246,6 +263,14 @@ func upload(ctx context.Context, c *s3x.Client, bucket, key, src string, size in
 		return err
 	}
 	defer f.Close()
+	info, err := f.Stat()
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() {
+		return fmt.Errorf("source %q is not a regular file", src)
+	}
+	size := info.Size()
 	progress.begin(key, size)
 	ct := mime.TypeByExtension(filepath.Ext(src))
 	if err := c.Put(ctx, bucket, key, &progressSeeker{f, progress}, size, ct); err != nil {
@@ -264,8 +289,8 @@ func cpS3ToS3(src, dst string, recursive, prefixMode, skipExisting bool) error {
 	if err != nil {
 		return err
 	}
-	if st.key == "" || dt.bucket == "" {
-		return errors.New("source and destination both need a key")
+	if st.bucket == "" || dt.bucket == "" {
+		return errors.New("source and destination both need a bucket")
 	}
 	if st.acct != dt.acct {
 		return errors.New("cross-account copy is not supported; download and upload instead")

@@ -1,20 +1,26 @@
 package cli
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
 	"path/filepath"
 )
 
+var errDestinationExists = errors.New("destination already exists")
+
 // Save in the destination directory so replacement happens only after a complete
 // transfer, with no cross-filesystem rename and no truncated final file.
-func saveDownload(dst string, body io.Reader, expected *int64, progress io.Writer) (int64, error) {
+func saveDownload(dst string, body io.Reader, expected *int64, progress io.Writer, skipExisting bool) (int64, error) {
 	if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 		return 0, err
 	}
 	mode := os.FileMode(0o600)
 	if fi, err := os.Lstat(dst); err == nil {
+		if skipExisting {
+			return 0, errDestinationExists
+		}
 		if fi.IsDir() {
 			return 0, fmt.Errorf("destination %q is a directory", dst)
 		}
@@ -46,7 +52,16 @@ func saveDownload(dst string, body io.Reader, expected *int64, progress io.Write
 	if err := f.Close(); err != nil {
 		return n, err
 	}
-	if err := os.Rename(f.Name(), dst); err != nil {
+	if skipExisting {
+		// Link publishes the completed file only if dst is absent. Checking again
+		// before Rename would still race with another process creating dst.
+		if err := os.Link(f.Name(), dst); err != nil {
+			if os.IsExist(err) {
+				return n, errDestinationExists
+			}
+			return n, fmt.Errorf("could not publish %q without overwriting: %w", dst, err)
+		}
+	} else if err := os.Rename(f.Name(), dst); err != nil {
 		return n, err
 	}
 	return n, nil

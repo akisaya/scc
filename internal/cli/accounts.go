@@ -12,37 +12,54 @@ import (
 	"github.com/akisaya/scc/internal/config"
 )
 
+var accountAddValueFlags = []string{"endpoint", "region", "access-key", "secret-key", "default-bucket"}
+
 func accountsCmd(args []string) error {
 	if len(args) == 0 {
 		return errors.New("usage: scc accounts <add|list|rm>")
+	}
+	command, want := "", 0
+	switch args[0] {
+	case "add":
+		return accountsAdd(args[1:])
+	case "list", "ls":
+		command = "accounts list"
+	case "rm", "remove":
+		command, want = "accounts rm", 1
+	default:
+		return fmt.Errorf("unknown subcommand %q", args[0])
+	}
+	fs := flag.NewFlagSet(command, flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	if err := fs.Parse(flagsFirst(args[1:])); err != nil {
+		return err
+	}
+	if fs.NArg() != want {
+		usage := "usage: scc " + command
+		if want == 1 {
+			usage += " <name>"
+		}
+		return errors.New(usage)
 	}
 	cfg, err := config.Load()
 	if err != nil {
 		return err
 	}
-	switch args[0] {
-	case "add":
-		return accountsAdd(cfg, args[1:])
-	case "list", "ls":
+	if want == 0 {
 		return accountsList(cfg)
-	case "rm", "remove":
-		if len(args) < 2 {
-			return errors.New("usage: scc accounts rm <name>")
-		}
-		if !cfg.Remove(args[1]) {
-			return fmt.Errorf("account %q not found", args[1])
-		}
-		if err := cfg.Save(); err != nil {
-			return err
-		}
-		fmt.Printf("removed account %q\n", args[1])
-		return nil
-	default:
-		return fmt.Errorf("unknown subcommand %q", args[0])
 	}
+	name := fs.Arg(0)
+	if !cfg.Remove(name) {
+		return fmt.Errorf("account %q not found", name)
+	}
+	if err := cfg.Save(); err != nil {
+		return err
+	}
+	fmt.Printf("removed account %q\n", name)
+	return nil
 }
 
-func accountsAdd(cfg *config.Config, args []string) error {
+func accountsAdd(args []string) error {
 	fs := flag.NewFlagSet("accounts add", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	endpoint := fs.String("endpoint", "", "S3 endpoint URL")
@@ -51,21 +68,13 @@ func accountsAdd(cfg *config.Config, args []string) error {
 	sk := fs.String("secret-key", "", "secret access key")
 	pathStyle := fs.Bool("path-style", false, "use path-style addressing")
 	defBucket := fs.String("default-bucket", "", "default bucket")
-	// Allow "accounts add name -flags ..." as well as flags first, since flag
-	// parsing stops at the first positional argument.
-	name := ""
-	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
-		name, args = args[0], args[1:]
-	}
-	if err := fs.Parse(args); err != nil {
+	if err := fs.Parse(flagsFirst(args, accountAddValueFlags...)); err != nil {
 		return err
 	}
-	if name == "" {
-		if fs.NArg() != 1 {
-			return errors.New("usage: scc accounts add <name> [flags]")
-		}
-		name = fs.Arg(0)
+	if fs.NArg() != 1 {
+		return errors.New("usage: scc accounts add <name> [flags]")
 	}
+	name := fs.Arg(0)
 	if *ak == "" || *sk == "" {
 		return errors.New("-access-key and -secret-key are required (env:VAR is allowed)")
 	}
@@ -89,6 +98,10 @@ func accountsAdd(cfg *config.Config, args []string) error {
 		SecretKey:     *sk,
 		PathStyle:     usePath,
 		DefaultBucket: *defBucket,
+	}
+	cfg, err := config.Load()
+	if err != nil {
+		return err
 	}
 	cfg.Upsert(a)
 	if err := cfg.Save(); err != nil {

@@ -42,7 +42,7 @@ func helpCmd(args []string) error {
 		usage = "scc get [-p] [-r] [--skip-existing] <S3-source> [local-path]"
 		description = "Download from S3. The local destination defaults to the current directory.\nFiles are saved atomically; directories copy their contents."
 		options = transferHelp
-		examples = "scc get minio:/abc.txt\nscc get -r minio:/docs ./out\nscc get -p -r --skip-existing minio:/reports/202 ./out"
+		examples = "scc get minio:/abc.txt\nscc get -r minio:/docs ./out\nscc get -r minio://data/ ./backup\nscc get -p -r --skip-existing minio:/reports/202 ./out"
 	case "put":
 		usage = "scc put [-r] [--skip-existing] <local-source> <S3-destination>"
 		description = "Upload local files or directory contents to S3.\nA destination ending in / keeps the source filename. Directories require -r."
@@ -111,7 +111,7 @@ func helpRequested(args []string, command string) bool {
 	case "web":
 		values = []string{"addr"}
 	case "accounts", "acct":
-		values = []string{"endpoint", "region", "access-key", "secret-key", "default-bucket"}
+		values = accountAddValueFlags
 	}
 	for i := 0; i < len(args); i++ {
 		arg := args[i]

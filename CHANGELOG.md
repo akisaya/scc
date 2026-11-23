@@ -6,6 +6,21 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-11-23
+
+### Fixed
+
+- Local downloads with `--skip-existing` atomically keep destinations created
+  during transfer and report them as skipped, without leaving temporary files.
+- Recursive uploads use the size of the opened target file for file symlinks.
+  A directory symlink is accepted as the upload root; nested directory symlinks
+  are skipped explicitly, and broken links fail before any files are uploaded.
+- Account commands reject extra arguments before changing configuration, accept
+  flags interspersed with the account name, and honor `--` for literal names.
+- `get -r` and S3-source `cp -r` accept bucket roots, including default buckets.
+- `cp`, `get` and `put` share path classification, preserving Windows absolute
+  paths and explicit bucket references with one-letter account names.
+
 ## [0.8.0] - 2026-11-20
 
 ### Added

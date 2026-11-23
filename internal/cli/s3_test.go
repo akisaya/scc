@@ -32,6 +32,7 @@ type s3Mock struct {
 	shortGet        string
 	shortChunkedGet string
 	deleteFailure   string
+	onGet           func()
 }
 
 func newS3Mock(t *testing.T, keys []string, denied bool) *s3Mock {
@@ -142,6 +143,14 @@ func newS3Mock(t *testing.T, keys []string, denied bool) *s3Mock {
 			case http.MethodGet:
 				if body, ok := m.objects[key]; ok {
 					m.gets = append(m.gets, key)
+					if m.onGet != nil {
+						w.Header().Set("Content-Length", strconv.Itoa(len(body)))
+						w.WriteHeader(http.StatusOK)
+						w.(http.Flusher).Flush()
+						m.onGet()
+						fmt.Fprint(w, body)
+						return
+					}
 					if key == m.shortChunkedGet {
 						w.WriteHeader(http.StatusOK)
 						w.(http.Flusher).Flush()
