@@ -1,0 +1,54 @@
+docs/cli.md
+  s_7ca53c09ba8746::t_b52532895148bf 47-48,61-62,291-292,308-309,320
+internal/cli/review_regression_test.go
+  s_7ca53c09ba8746::t_974b96e190549f 1-6,9-26,31,35-42,46,53,57-69,73-74,78,82,86,90-100,104-105,112-119,123,127,131-138,142,149,153-154,161-162,271
+  s_7ca53c09ba8746::t_f5f26a95389b4c 8,170-189,191-201,209-211,213-215,217-222,227-232,234-236,242-257,264-266,268-270
+  s_7ca53c09ba8746::t_0a058387a2752b 7,163-169,190,202-208,212,216,223-226,233,237-241,258-263,267
+  s_7ca53c09ba8746::t_b52532895148bf 272-285,287-303
+  s_7ca53c09ba8746::t_47104ce177c32d 27-30,32-34,43-45,47-52,54-56,70-72,75-77,79-81,83-85,87-89,101-103,106-111,120-122,124-126,128-130,139-141,143-148,150-152,155-160
+internal/cli/paths_windows_test.go
+  s_7ca53c09ba8746::t_b52532895148bf 1-36,38-57
+internal/cli/download.go
+  s_7ca53c09ba8746::t_08984d61b07d81 4,11-12,15,55-58,62-64
+  s_7ca53c09ba8746::t_3daad4bd158c2b 21-23,59-61
+internal/cli/cli.go
+  s_7ca53c09ba8746::t_08984d61b07d81 6,145,152,156
+  s_7ca53c09ba8746::t_3daad4bd158c2b 142-144,146-151,153-155
+internal/cli/s3_test.go
+  s_7ca53c09ba8746::t_974b96e190549f 35,146-153
+test/e2e-cli.sh
+  s_7ca53c09ba8746::t_b52532895148bf 28-29,94-101,108-110
+internal/cli/cp.go
+  s_7ca53c09ba8746::t_0a058387a2752b 65
+  s_7ca53c09ba8746::t_3daad4bd158c2b 192-194,211-213,220,226-228,267-272
+  s_7ca53c09ba8746::t_08984d61b07d81 51-52,165-168,201,210,214,218,222-224,229,233-234,243,250,266,273,292-293
+internal/cli/put.go
+  s_7ca53c09ba8746::t_08984d61b07d81 21
+internal/cli/accounts.go
+  s_7ca53c09ba8746::t_1b877d84080f5e 15-16,62,77,102
+  s_7ca53c09ba8746::t_3daad4bd158c2b 21,24,26,28,32-59,71,74-75,103-105
+internal/cli/help.go
+  s_7ca53c09ba8746::t_76bb6228647f50 114
+  s_7ca53c09ba8746::t_b52532895148bf 45
+CHANGELOG.md
+  s_7ca53c09ba8746::t_b52532895148bf 11-23
+  s_7ca53c09ba8746::t_a9dc1b1fcdb9c3 9-10
+internal/cli/get.go
+  s_7ca53c09ba8746::t_08984d61b07d81 29
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.52-trip",
+  "base_commit_sha": "3499099485c93139c4f3f5425f6405b53bbf0302",
+  "prompts": {},
+  "sessions": {
+    "s_7ca53c09ba8746": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1f2da-98c6-7d83-905c-77e957c426ce",
+        "model": "gpt-6.1-sol[1M]"
+      },
+      "human_author": "akisaya <akikevinsama@gmail.com>"
+    }
+  }
+}
