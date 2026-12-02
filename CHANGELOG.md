@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- The web sidebar keeps an account usable when its credentials may not call
+  ListBuckets: the configured default bucket is listed in place of the
+  AccessDenied error. Accounts without a default bucket, and failures other
+  than a denied listing, still show the error.
+
 ## [0.8.1] - 2026-11-23
 
 ### Fixed

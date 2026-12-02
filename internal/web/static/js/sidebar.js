@@ -8,6 +8,7 @@ import { flash } from "./toast.js";
 import { askConfirm } from "./dialogs.js";
 import { load, locLink } from "./browse.js";
 import { mkBucket } from "./ops.js";
+import { resolveAccountBuckets } from "./bucket-list.js";
 
 // bucketLists holds each account's in-flight bucket listing, so boot can wait for
 // the one it needs without holding the sidebar back for the slow ones.
@@ -52,19 +53,26 @@ export async function loadAccounts() {
 // or null when the listing failed.
 async function loadBuckets(a, list) {
   list.replaceChildren(el("div", "acct-note", "读取桶列表…"));
-  let buckets;
+  let listed = [];
+  let probeError = null;
   try {
-    buckets = await api(`/api/b/${encodeURIComponent(a.name)}/buckets`);
+    listed = await api(`/api/b/${encodeURIComponent(a.name)}/buckets`);
   } catch (e) {
-    list.replaceChildren(listError(a, e.message, () => {
+    probeError = e;
+  }
+
+  const view = resolveAccountBuckets(a, listed, probeError);
+  if (view.error) {
+    list.replaceChildren(listError(a, view.error.message, () => {
       loadBuckets(a, list);
       // the table may be showing the same outage; retry it in the same click
       if (state.acct === a.name && $(".table-wrap").classList.contains("failed")) load();
     }));
     return null;
   }
+
   list.replaceChildren();
-  for (const b of buckets) {
+  for (const b of view.buckets) {
     const row = bucketRow(a.name, b, b);
     const x = el("button", "del", "×");
     x.type = "button";
@@ -80,17 +88,20 @@ async function loadBuckets(a, list) {
     row.append(x);
     list.append(row);
   }
-  // A default bucket missing from the listing is either scoped credentials that
-  // cannot list buckets, or a bucket that is gone; only opening it can tell.
-  // It gets the same data attributes so it highlights like any other row.
-  if (a.default_bucket && !buckets.includes(a.default_bucket)) {
-    const row = bucketRow(a.name, a.default_bucket, `${a.default_bucket} (默认)`);
-    row.title = "默认桶，不在桶列表里";
+  // A default bucket missing from the listing is either the only bucket scoped
+  // credentials can use, or a bucket that is gone; only opening it can tell. It
+  // gets the same data attributes so it highlights like any other row, but no
+  // delete button: that needs account-level permissions.
+  if (view.fallbackBucket) {
+    const row = bucketRow(a.name, view.fallbackBucket, `${view.fallbackBucket} (默认)`);
+    row.title = probeError
+      ? "无法列出账号下的桶，显示配置的默认桶"
+      : "默认桶，不在桶列表里";
     list.append(row);
   }
   // a deep link may have opened this bucket before its row existed
   paintActive();
-  return buckets;
+  return [...view.buckets, ...(view.fallbackBucket ? [view.fallbackBucket] : [])];
 }
 
 // listError fills the sidebar slot for one account. The raw SDK text used to be
