@@ -1,0 +1,34 @@
+internal/web/static/js/sidebar.js
+  s_2e8f5e6991e195::t_5c7262528d3777 91-94
+  s_a18b8fcc85b3eb::t_a1fe5b631a399b 66
+internal/web/static/js/bucket-list.js
+  s_2e8f5e6991e195::t_c67ef21060fca3 3-24
+test/web/bucket-list.test.js
+  s_2e8f5e6991e195::t_51cf86b10c31fb 3-78
+CHANGELOG.md
+  s_2e8f5e6991e195::t_3eeb5571595e2c 11-14
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.54-trip",
+  "base_commit_sha": "6f91045d5a59694e46db36e195da00b64ad8b898",
+  "prompts": {},
+  "sessions": {
+    "s_2e8f5e6991e195": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "738c5c88-0b49-410d-bdc5-50c551a819e2",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "akisaya <akikevinsama@gmail.com>"
+    },
+    "s_a18b8fcc85b3eb": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a23517-b4a6-7e61-bc35-13560a162a31",
+        "model": "deepseek-v4.1-flash[1M]"
+      },
+      "human_author": "akisaya <akikevinsama@gmail.com>"
+    }
+  }
+}
