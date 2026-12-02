@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.8.2] - 2026-12-02
+
 ### Fixed
 
 - The web sidebar keeps an account usable when its credentials may not call
