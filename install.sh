@@ -12,8 +12,9 @@
 # Flags are used instead of prompts because stdin is occupied by the pipe:
 #
 #   -v, --version VERSION   install a specific tag (e.g. v0.8.2); default: latest
-#   -d, --dir DIRECTORY     install into DIRECTORY; default: ~/.local/bin,
-#                           or /usr/local/bin when it is writable
+#   -d, --dir DIRECTORY     install into DIRECTORY; default: the first of
+#                           ~/.local/bin and /usr/local/bin that is already on
+#                           PATH and writable, else ~/.local/bin
 #       --no-verify         skip the SHA-256 checksum check
 #   -h, --help              show this help
 #
@@ -44,6 +45,8 @@ step() { printf '%s>%s %s\n' "$bold" "$reset" "$*"; }
 note() { printf '%s  %s%s\n' "$dim" "$*" "$reset"; }
 warn() { printf 'warning: %s\n' "$*" >&2; }
 die() { printf 'error: %s\n' "$*" >&2; exit 1; }
+# A mistake on the command line gets its own exit code, as the header promises.
+die_usage() { printf 'error: %s\n' "$*" >&2; exit 2; }
 
 usage() {
 	cat <<'EOF'
@@ -55,8 +58,9 @@ Usage:
 
 Options:
   -v, --version VERSION   install a specific tag (e.g. v0.8.2); default: latest
-  -d, --dir DIRECTORY     install into DIRECTORY; default: ~/.local/bin,
-                          or /usr/local/bin when it is writable
+  -d, --dir DIRECTORY     install into DIRECTORY; default: the first of
+                          ~/.local/bin and /usr/local/bin that is already on
+                          PATH and writable, else ~/.local/bin
       --no-verify         skip the SHA-256 checksum check
   -h, --help              show this help
 
@@ -79,7 +83,7 @@ while [ $# -gt 0 ]; do
 		exit 0
 		;;
 	-v | --version)
-		[ $# -ge 2 ] || die "--version needs a value"
+		[ $# -ge 2 ] || die_usage "--version needs a value"
 		version=$2
 		shift 2
 		;;
@@ -88,7 +92,7 @@ while [ $# -gt 0 ]; do
 		shift
 		;;
 	-d | --dir)
-		[ $# -ge 2 ] || die "--dir needs a value"
+		[ $# -ge 2 ] || die_usage "--dir needs a value"
 		dir=$2
 		shift 2
 		;;
@@ -101,7 +105,7 @@ while [ $# -gt 0 ]; do
 		shift
 		;;
 	*)
-		die "unknown argument: $1 (try --help)"
+		die_usage "unknown argument: $1 (try --help)"
 		;;
 	esac
 done
@@ -153,7 +157,7 @@ case $version in
 "") ;;
 v*) ;;
 [0-9]*) version="v$version" ;;
-*) die "unexpected version: $version (expected something like v0.8.2)" ;;
+*) die_usage "unexpected version: $version (expected something like v0.8.2)" ;;
 esac
 
 release_url="https://github.com/$REPO/releases"
@@ -182,8 +186,26 @@ fi
 
 # ---------------------------------------------------------- install target
 
+on_path() {
+	case ":$PATH:" in
+	*":$1:"*) return 0 ;;
+	esac
+	return 1
+}
+
+# Prefer a directory that is already on PATH: installing into a writable
+# /usr/local/bin that the shell never looks at only trades one problem for
+# another. A candidate that does not exist yet counts if its parent can create it.
 if [ -z "$dir" ]; then
-	if [ -w /usr/local/bin ] 2>/dev/null; then
+	for candidate in "$HOME/.local/bin" /usr/local/bin; do
+		if on_path "$candidate" && { [ -w "$candidate" ] || [ ! -e "$candidate" ]; }; then
+			dir=$candidate
+			break
+		fi
+	done
+fi
+if [ -z "$dir" ]; then
+	if [ -d /usr/local/bin ] && [ -w /usr/local/bin ]; then
 		dir=/usr/local/bin
 	else
 		dir=$HOME/.local/bin
@@ -191,6 +213,8 @@ if [ -z "$dir" ]; then
 fi
 
 mkdir -p "$dir" 2>/dev/null || die "cannot create $dir"
+# Go rejects a relative GOBIN, and comparing paths below assumes a canonical form.
+dir=$(cd "$dir" && pwd) || die "cannot enter $dir"
 
 # --------------------------------------------------------------- download
 
@@ -224,7 +248,7 @@ go_ok() {
 
 from_source() {
 	step "Building from source"
-	go_ok || die "no prebuilt binary for $os-$arch and Go $MIN_GO_MAJOR.$MIN_GO_MINOR\+ is not installed
+	go_ok || die "no prebuilt binary for $os-$arch and Go $MIN_GO_MAJOR.$MIN_GO_MINOR+ is not installed
        install Go: https://go.dev/dl/ (or pick another machine/arch)"
 	note "$(go env GOVERSION)"
 	GOBIN=$dir go install "github.com/$REPO@$version" ||
@@ -237,21 +261,21 @@ if [ "$prebuilt" = 1 ]; then
 	download "$release_url/download/$version/$asset" "$tmp/$asset" ||
 		die "download failed: $release_url/download/$version/$asset"
 
+	# A release always ships checksums.txt, so a check that cannot be completed
+	# is a failed check; --no-verify is the explicit way around it.
 	if [ "$verify" = 1 ]; then
-		if download "$release_url/download/$version/checksums.txt" "$tmp/checksums.txt" 2>/dev/null; then
-			want=$(awk -v n="$asset" '$2 == n {print $1; exit}' "$tmp/checksums.txt")
-			if [ -z "$want" ]; then
-				warn "$asset is not listed in checksums.txt; skipping verification"
-			elif ! got=$(sha256_of "$tmp/$asset"); then
-				warn "no sha256 tool available; skipping verification"
-			elif [ "$got" != "$want" ]; then
-				die "checksum mismatch for $asset (expected $want, got $got)"
-			else
-				note "checksum ok"
-			fi
-		else
-			warn "checksums.txt is not available for $version; skipping verification"
+		download "$release_url/download/$version/checksums.txt" "$tmp/checksums.txt" ||
+			die "could not download checksums.txt for $version; use --no-verify to skip the check"
+		want=$(awk -v n="$asset" '$2 == n {print $1; exit}' "$tmp/checksums.txt")
+		if [ -z "$want" ]; then
+			die "$asset is not listed in checksums.txt; use --no-verify to skip the check"
 		fi
+		got=$(sha256_of "$tmp/$asset") ||
+			die "no sha256 tool (sha256sum, shasum or openssl) found; use --no-verify to skip the check"
+		if [ "$got" != "$want" ]; then
+			die "checksum mismatch for $asset (expected $want, got $got)"
+		fi
+		note "checksum ok"
 	fi
 
 	step "Extracting"
@@ -280,14 +304,24 @@ if [ -f "$tmp/$BIN" ]; then
 	}
 fi
 
-case ":$PATH:" in
-*":$dir:"*) ;;
-*)
+if ! on_path "$dir"; then
 	printf '\n%s is not on your PATH yet. Add it:\n' "$dir"
-	printf '  echo '"'"'export PATH="%s:$PATH"'"'"' >> ~/.profile\n' "$dir"
-	printf '  . ~/.profile\n'
-	;;
-esac
+	# Suggest a file the login shell actually reads: zsh ignores ~/.profile,
+	# and it is the default shell on macOS, where the prebuilt binary lives.
+	case "${SHELL:-}" in
+	*/zsh)
+		printf '  echo '"'"'export PATH="%s:$PATH"'"'"' >> ~/.zprofile\n' "$dir"
+		printf '  . ~/.zprofile\n'
+		;;
+	*/fish)
+		printf '  fish_add_path %s\n' "$dir"
+		;;
+	*)
+		printf '  echo '"'"'export PATH="%s:$PATH"'"'"' >> ~/.profile\n' "$dir"
+		printf '  . ~/.profile\n'
+		;;
+	esac
+fi
 
 if [ -n "$previous" ] && [ "$previous" != "$dir/$BIN" ]; then
 	warn "another copy takes precedence on PATH: $previous"

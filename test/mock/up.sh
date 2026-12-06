@@ -36,10 +36,26 @@ mkdir -p "$WORK"
 
 # moto 是纯 Python 包，装在项目内的 venv 里，不碰系统环境。
 # CI 用的也是 moto，本地和流水线因此行为一致。
-if [ ! -x "$VENV/bin/moto_server" ]; then
-  echo "installing moto into $VENV (first run only)"
+# venv 会记下创建它的那个解释器路径，Homebrew 升级 Python 小版本后旧路径失效，
+# bin/moto_server 还在但已经跑不起来。所以用"能否真的 import moto"判断，坏了就地重建。
+venv_ok() {
+  [ -x "$VENV/bin/python" ] && "$VENV/bin/python" -c "import moto.server" >/dev/null 2>&1
+}
+
+if ! venv_ok; then
+  if [ -e "$VENV" ] && [ ! -f "$VENV/pyvenv.cfg" ]; then
+    echo "$VENV exists but is not a virtualenv; refusing to touch it" >&2
+    exit 1
+  fi
+  if [ -f "$VENV/pyvenv.cfg" ]; then
+    echo "recreating $VENV: its interpreter is gone or moto is missing"
+    rm -rf "$VENV"
+  else
+    echo "installing moto into $VENV (first run only)"
+  fi
   python3 -m venv "$VENV"
   "$VENV/bin/pip" install -q --disable-pip-version-check "moto[server]"
+  venv_ok || { echo "moto did not install into $VENV" >&2; exit 1; }
 fi
 
 if curl -fsS -o /dev/null --max-time 1 "$ENDPOINT/"; then
