@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.9.1] - 2026-12-06
+
 ### Fixed
 
 - `ls` no longer limits output or prints a truncation notice when stdout is redirected to `/dev/null`; terminal detection now checks for a real tty.
