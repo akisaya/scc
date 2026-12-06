@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-06
+
 ### Fixed
 
 - `accounts add` on an existing account keeps every option that is not given.
