@@ -28,7 +28,7 @@ curl -fsSL https://raw.githubusercontent.com/akisaya/scc/main/install.sh | sh
 ```
 
 脚本会自动识别平台、下载对应版本的预编译包、校验 `checksums.txt` 中的 SHA-256 并安装到 `PATH`
-（`/usr/local/bin` 可写时装到那里，否则装到 `~/.local/bin`）。常用选项：
+（优先选 `~/.local/bin`、`/usr/local/bin` 中已在 `PATH` 上且可写的那个，否则装到 `~/.local/bin`）。常用选项：
 
 ```bash
 curl -fsSL .../install.sh | sh -s -- --version v0.8.2   # 固定版本

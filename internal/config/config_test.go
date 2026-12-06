@@ -3,6 +3,7 @@ package config
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -137,10 +138,102 @@ func TestSetDefaultBucket(t *testing.T) {
 
 func TestExpand(t *testing.T) {
 	t.Setenv("SCC_TEST_SECRET", "sccr3t")
-	if got := expand("env:SCC_TEST_SECRET"); got != "sccr3t" {
-		t.Errorf("expand = %q", got)
+	got, err := expand("env:SCC_TEST_SECRET")
+	if err != nil || got != "sccr3t" {
+		t.Errorf("expand = %q, %v", got, err)
 	}
-	if got := expand("plain"); got != "plain" {
-		t.Errorf("expand plain = %q", got)
+	if got, err := expand("plain"); err != nil || got != "plain" {
+		t.Errorf("expand plain = %q, %v", got, err)
+	}
+	if _, err := expand("env:SCC_TEST_UNSET"); err == nil {
+		t.Error("an unset variable should be an error, not an empty string")
+	}
+	if _, err := expand("env:"); err == nil {
+		t.Error(`"env:" without a name should be an error`)
+	}
+}
+
+func TestAccountResolvesEveryStringField(t *testing.T) {
+	t.Setenv("SCC_TEST_BUCKET", "reports")
+	t.Setenv("SCC_TEST_REGION", "eu-west-1")
+	c := &Config{Accounts: []Account{{
+		Name:          "a",
+		Region:        "env:SCC_TEST_REGION",
+		AccessKey:     "k",
+		SecretKey:     "s",
+		DefaultBucket: "env:SCC_TEST_BUCKET",
+	}}}
+	a, err := c.Account("a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.Region != "eu-west-1" || a.DefaultBucket != "reports" {
+		t.Errorf("env: fields were not resolved: %+v", *a)
+	}
+	if raw, _ := c.Raw("a"); raw.DefaultBucket != "env:SCC_TEST_BUCKET" {
+		t.Errorf("Raw resolved env: references: %+v", raw)
+	}
+	if _, ok := c.Raw("missing"); ok {
+		t.Error("Raw found an unknown account")
+	}
+}
+
+func TestAccountNamesTheMissingVariable(t *testing.T) {
+	c := &Config{Accounts: []Account{{Name: "a", AccessKey: "k", SecretKey: "env:SCC_TEST_UNSET_SECRET"}}}
+	_, err := c.Account("a")
+	if err == nil || !strings.Contains(err.Error(), "SCC_TEST_UNSET_SECRET") || !strings.Contains(err.Error(), "secret_key") {
+		t.Fatalf("error = %v, want the field and the variable name", err)
+	}
+}
+
+func TestSaveReplacesAtomicallyAndKeepsTheOldFileOnFailure(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("SCC_CONFIG", filepath.Join(dir, "config.yaml"))
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Upsert(Account{Name: "a", AccessKey: "k", SecretKey: "s"})
+	if err := c.Save(); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(Path(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	c.Upsert(Account{Name: "b"})
+	if err := c.Save(); err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(Path())
+	if err != nil || info.Mode().Perm() != 0o600 {
+		t.Fatalf("mode after save = %v, %v; want 600", info, err)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].Name() != "config.yaml" {
+		t.Fatalf("temporary files were left behind: %v", entries)
+	}
+	before, err := os.ReadFile(Path())
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// A directory that cannot be written must fail without touching the old file.
+	if runtime.GOOS == "windows" {
+		return // directory modes are not enforced there
+	}
+	if err := os.Chmod(dir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(dir, 0o700) })
+	c.Upsert(Account{Name: "c"})
+	if err := c.Save(); err == nil {
+		t.Fatal("saving into a read-only directory succeeded")
+	}
+	after, err := os.ReadFile(Path())
+	if err != nil || string(after) != string(before) {
+		t.Fatalf("failed save changed the configuration: %q, %v", after, err)
 	}
 }

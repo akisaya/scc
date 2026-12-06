@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -16,18 +15,18 @@ func rmCmd(args []string) error {
 	recursive := fs.Bool("r", false, "delete directory contents recursively")
 	prefixMode := fs.Bool("p", false, "treat the path as a raw S3 prefix")
 	dryRun := fs.Bool("dry-run", false, "show selected objects without deleting")
-	if err := fs.Parse(flagsFirst(args)); err != nil {
+	if err := parseFlags(fs, "rm", flagsFirst(args)); err != nil {
 		return err
 	}
 	if fs.NArg() != 1 {
-		return errors.New("usage: scc rm [-p] [-r] [--dry-run] <S3-path>")
+		return usagef("usage: scc rm [-p] [-r] [--dry-run] <S3-path>")
 	}
 	c, t, err := withTarget(fs.Arg(0))
 	if err != nil {
 		return err
 	}
 	if t.bucket == "" || t.key == "" {
-		return errors.New("rm needs a file, directory or non-empty prefix; refusing to delete a whole bucket")
+		return usagef("rm needs a file, directory or non-empty prefix; refusing to delete a whole bucket")
 	}
 	selected, err := resolveSource(t.key, *prefixMode, func() (s3x.Object, error) {
 		return listedObject(ctx(), c, t.bucket, t.key)
@@ -48,7 +47,7 @@ func rmCmd(args []string) error {
 			return err
 		}
 		if !*prefixMode && !*recursive {
-			return fmt.Errorf("%q is a directory; pass -r to delete its contents", fs.Arg(0))
+			return usagef("%q is a directory; pass -r to delete its contents", fs.Arg(0))
 		}
 		objects = l.Objects
 		if l.FolderMarker != nil {
@@ -74,6 +73,11 @@ func rmCmd(args []string) error {
 	n, err := c.DeleteKeys(ctx(), t.bucket, keys)
 	if err != nil {
 		return fmt.Errorf("deleted %d object(s) before error: %w", n, err)
+	}
+	// Name what was removed on stderr, like --dry-run does: the count alone
+	// leaves no record of which objects a recursive delete took.
+	for _, key := range keys {
+		fmt.Fprintf(os.Stderr, "deleted %s://%s/%s\n", t.acct, t.bucket, key)
 	}
 	fmt.Printf("deleted %d object(s)\n", n)
 	return nil

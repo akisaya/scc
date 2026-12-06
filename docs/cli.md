@@ -35,7 +35,14 @@ scc accounts add aws -region ap-northeast-1 \
 
 常用参数：`-endpoint`、`-region`、`-access-key`、`-secret-key`、`-default-bucket`、`-path-style`。
 
-`-access-key` / `-secret-key` 可以写成 `env:NAME`，`scc` 会在使用时从环境变量读取，避免把密钥写入配置文件。
+`-access-key` / `-secret-key` 可以写成 `env:NAME`，`scc` 会在使用时从环境变量读取，避免把密钥写入配置文件。`-secret-key -` 表示从标准输入读取密钥：终端下不回显，管道下取第一行，密钥不会进入 shell 历史。
+
+```bash
+scc accounts add r2 -endpoint https://<account-id>.r2.cloudflarestorage.com \
+  -access-key env:R2_ACCESS_KEY -secret-key -
+
+printf '%s' "$R2_SECRET_KEY" | scc accounts add r2 -endpoint https://... -access-key "$AK" -secret-key -
+```
 
 ```bash
 scc accounts list          # 列出账号；不会输出 secret
@@ -45,6 +52,20 @@ scc accounts rm <name>     # 删除账号
 `accounts list` 还会显示当前实际读取的配置文件路径。
 
 账号命令会严格检查参数数量，额外的账号名或路径会报错，且不会修改配置。`accounts add` 的选项可以放在账号名前后；以 `-` 开头的账号名可以放在 `--` 后面，例如 `scc accounts rm -- -name`。
+
+对已有账号再次执行 `accounts add` 就是更新：**没有给出的选项保持原值**。例如只轮换密钥时，endpoint、region、默认桶和 path-style 都不会变：
+
+```bash
+scc accounts add minio -secret-key -          # 只换 secret，其余保持
+scc accounts add minio -region eu-west-1      # 只改 region
+```
+
+有两个例外需要知道：
+
+- 新账号的 `-region` 默认是 `us-east-1`，留空的选项就是空。
+- `-path-style` 默认跟随 `-endpoint`（有 endpoint 用 path-style，没有则用虚拟主机寻址）。更新时如果给出了 `-endpoint` 而没给 `-path-style`，会按新的 endpoint 重新取默认值；要保留原来的值就显式写出 `-path-style` 或 `-path-style=false`。
+
+`-endpoint` 必须是 `http://` 或 `https://` 开头的完整 URL（AWS 留空），写错会在保存前报错。
 
 ## 路径、key 与 prefix
 
@@ -104,7 +125,7 @@ scc <command> [args]
 | `rm [-p] [-r] [--dry-run] <S3-path>` | 删除文件或目录；可按前缀匹配并预览 |
 | `mb` / `rb <acct>://bucket` | 创建桶 / 删除空桶 |
 | `web [-addr host:port]` | 启动网页界面 |
-| `version` | 打印版本号；发布构建会注入版本信息 |
+| `version` | 打印版本号（也可写 `-v`）；发布构建会注入版本信息 |
 | `help [command]` / `<command> --help` | 显示命令用法、参数和示例 |
 
 ```bash
@@ -114,6 +135,8 @@ scc help accounts add
 ```
 
 查看帮助不需要读取配置或连接 S3，成功时退出码为 `0`。参数后的 `--` 表示后面的内容按路径参数处理，不再识别选项。
+
+退出码一共四种：`0` 成功；`1` 操作失败（路径不存在、权限不足、传输中断等）；`2` 命令行本身写错了（未知命令、未知选项、参数数量不对），stderr 会提示对应的 `scc help <command>`；`130` 被 Ctrl-C 中断。
 
 ## 命令说明
 
@@ -190,7 +213,7 @@ scc ls -p minio:/reports/README      # 文件仍显示 README.md，而不是 .md
 
 旧版 `ls -r` 的任意前缀匹配需要改为 `ls -p -r`。prefix 匹配与 `-n` 的输出数量限制相互独立。
 
-在终端中，`ls` 最多输出 100 条并提示截断；`-n 0` 输出全部。通过管道或重定向输出时不会截断。选项可以写在路径前后：
+在终端中，`ls` 最多输出 100 条并在 stderr 提示截断；`-n 0` 输出全部。通过管道或重定向输出时不会截断。选项可以写在路径前后：
 
 ```bash
 scc ls minio:/reports -n 20
@@ -309,9 +332,11 @@ scc put -r --skip-existing ./assets minio:/backup/
 
 ### 传输进度与覆盖
 
-`get`、`put` 和 `cp` 在终端中显示当前文件、完成数量、已传输大小、百分比和速度。S3 内的服务端复制只显示文件数量和当前对象，不推测字节进度。动态进度写入 stderr，通过管道或重定向 stdout 时自动关闭。
+`get`、`put` 和 `cp` 在终端中显示当前文件、完成数量、已传输大小、百分比和速度。S3 内的服务端复制只显示文件数量和当前对象，不推测字节进度。动态进度写入 stderr，通过管道或重定向 stdout 时自动关闭。路径比终端宽时会从开头截断，保留末尾的文件名，不会折行残影。
 
-结束时在 stderr 汇报成功文件数、总大小和跳过数量，例如 `downloaded 12 file(s), 8.2M; skipped 3`；成功的源和目标映射仍写入 stdout。prefix 仅匹配到子目录而没有直接文件时，会提示使用 `-r`。
+按 Ctrl-C 会取消当前传输并清理未完成的 `.scc-download-*.part` 临时文件，已经下载完的文件保留，退出码为 `130`；连按两次会立即退出。
+
+结束时在 stderr 汇报成功文件数、总大小和跳过数量，例如 `downloaded 12 file(s), 8.2M; skipped 3`；成功的源和目标映射仍写入 stdout。prefix 仅匹配到子目录而没有直接文件时，会提示使用 `-r`；递归下载一个空目录时提示 `empty directory`。
 
 本地下载先写入目标目录中的临时文件，完整接收、检查长度并关闭文件后再替换最终文件；失败时保留已有目标并清理临时文件。替换已有普通文件时保留它的权限，新文件默认仅当前用户可读写。
 
@@ -348,7 +373,7 @@ scc rm -p -r --dry-run minio:/reports
 
 `rm -p` 只删除直接匹配的对象，`rm -p -r` 删除所有层级的匹配对象。`--dry-run` 与实际删除共用对象选择逻辑，会列出每个完整路径，并汇报对象数和总大小；预览不会发送删除请求。旧版原始前缀删除需要改用 `-p -r`。所有模式都拒绝空前缀删除整个桶。
 
-删除请求每批最多 1000 个对象。部分失败时返回非零退出码，报告已成功删除的数量及失败对象；普通路径不存在时明确报错，prefix 无匹配时正常返回并提示。
+删除请求每批最多 1000 个对象。部分失败时返回非零退出码，报告已成功删除的数量及失败对象；普通路径不存在时明确报错，prefix 无匹配时正常返回并提示。实际删除时每个被删对象的完整路径会写到 stderr（与 `--dry-run` 的清单一致），stdout 只有一行 `deleted N object(s)`。
 
 ### `cat`：读取对象
 
@@ -411,7 +436,20 @@ accounts:
 2. `$XDG_CONFIG_HOME/scc/config.yaml`
 3. `~/.config/scc/config.yaml`；macOS 和 Linux 一致。
 
-`scc accounts list` 会输出当前实际使用的路径。任何字符串值都可以写成 `env:NAME`，使用时从环境变量读取。
+`scc accounts list` 会输出当前实际使用的路径。任何字符串值都可以写成 `env:NAME`，使用时从环境变量读取；引用的环境变量没有设置时会直接报错，并指出是哪个字段引用了哪个变量，而不是悄悄当成空值。
+
+配置文件以原子方式保存：先写同目录下的临时文件，再整体替换，写入中断不会留下残缺的配置；文件权限始终是 `0600`。
+
+### 超时
+
+每个请求发出后最多等待服务端 `60s` 开始应答，超过即报错，避免端点 accepting 连接后不应答时命令一直挂着。这个限制只作用于"等待应答头"，不会打断正在传输的大文件。用环境变量 `SCC_TIMEOUT` 调整，支持 `30s`、`2m` 这样的时长或纯数字秒数，`0` 表示不限时：
+
+```bash
+SCC_TIMEOUT=10s scc ls minio:/          # 内网低延迟环境
+SCC_TIMEOUT=0 scc get -r minio:/ ./out  # 经高延迟网关访问，不限时
+```
+
+`scc web` 使用同一套设置。
 
 > [!NOTE]
 > 没有数据库，也没有常驻服务：配置文件是唯一状态来源。`accounts add` 和网页表单修改同一个文件，CLI 与网页读取的也是同一个文件，因此不会出现状态不一致。

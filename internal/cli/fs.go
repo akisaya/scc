@@ -1,11 +1,11 @@
 package cli
 
 import (
-	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"strings"
 	"text/tabwriter"
 
@@ -18,11 +18,11 @@ func lsCmd(args []string) error {
 	recursive := fs.Bool("r", false, "list recursively")
 	prefixMode := fs.Bool("p", false, "treat the path as a raw S3 prefix")
 	limit := fs.Int("n", -1, "max entries to print: -1 = all when piped, 100 on a terminal; 0 = unlimited")
-	if err := fs.Parse(flagsFirst(args, "n")); err != nil {
+	if err := parseFlags(fs, "ls", flagsFirst(args, "n")); err != nil {
 		return err
 	}
 	if fs.NArg() != 1 {
-		return errors.New("usage: scc ls <account>:[/path] or <account>://bucket[/path] [-p] [-r] [-n N]")
+		return usagef("usage: scc ls <account>:[/path] or <account>://bucket[/path] [-p] [-r] [-n N]")
 	}
 	c, t, err := withTarget(fs.Arg(0))
 	if err != nil {
@@ -79,7 +79,7 @@ func lsCmd(args []string) error {
 	}
 	if l.Truncated {
 		w.Flush()
-		fmt.Fprintf(os.Stderr, "… 只显示了前 %d 项；用 -n 0 显示全部，或 -n <数量> 调整\n", max)
+		fmt.Fprintf(os.Stderr, "... showing the first %d entries; use -n 0 for all, or -n <count>\n", max)
 	}
 	return nil
 }
@@ -88,7 +88,11 @@ const defaultListLimit = 100
 
 func isTerminal(f *os.File) bool {
 	fi, err := f.Stat()
-	return err == nil && fi.Mode()&os.ModeCharDevice != 0
+	if err != nil || fi.Mode()&os.ModeCharDevice == 0 {
+		return false
+	}
+	// /dev/null is a character device too, but output sent there is piped away.
+	return !strings.EqualFold(filepath.Base(fi.Name()), filepath.Base(os.DevNull))
 }
 
 // nameIn prints names relative to the directory portion of the prefix, so a
@@ -103,7 +107,7 @@ func nameIn(key, prefix string, recursive bool) string {
 // bucketsCmd lists buckets explicitly, since "acct:" resolves to the default bucket when one is set.
 func bucketsCmd(args []string) error {
 	if len(args) != 1 {
-		return errors.New("usage: scc buckets <account>")
+		return usagef("usage: scc buckets <account>")
 	}
 	c, _, err := clientFor(strings.TrimSuffix(args[0], ":"))
 	if err != nil {
@@ -121,14 +125,14 @@ func bucketsCmd(args []string) error {
 
 func catCmd(args []string) error {
 	if len(args) != 1 {
-		return errors.New("usage: scc cat <account>://bucket/key")
+		return usagef("usage: scc cat <account>://bucket/key")
 	}
 	c, t, err := withTarget(args[0])
 	if err != nil {
 		return err
 	}
 	if t.bucket == "" || t.key == "" {
-		return errors.New("cat needs a full object path")
+		return usagef("cat needs a full object path")
 	}
 	out, err := c.Get(ctx(), t.bucket, t.key)
 	if err != nil {
@@ -141,7 +145,7 @@ func catCmd(args []string) error {
 
 func mbCmd(args []string) error {
 	if len(args) != 1 {
-		return errors.New("usage: scc mb <account>://bucket")
+		return usagef("usage: scc mb <account>://bucket")
 	}
 	c, bucket, err := bucketTarget(args[0])
 	if err != nil {
@@ -152,7 +156,7 @@ func mbCmd(args []string) error {
 
 func rbCmd(args []string) error {
 	if len(args) != 1 {
-		return errors.New("usage: scc rb <account>://bucket")
+		return usagef("usage: scc rb <account>://bucket")
 	}
 	c, bucket, err := bucketTarget(args[0])
 	if err != nil {

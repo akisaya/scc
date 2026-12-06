@@ -13,6 +13,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/akisaya/scc/internal/config"
@@ -32,6 +33,8 @@ type s3Mock struct {
 	shortGet        string
 	shortChunkedGet string
 	deleteFailure   string
+	hangGets        atomic.Bool // accept object GETs but never send headers
+	holdBodies      atomic.Bool // send headers, withhold the body until the client goes away
 	onGet           func()
 }
 
@@ -42,6 +45,11 @@ func newS3Mock(t *testing.T, keys []string, denied bool) *s3Mock {
 		m.objects[key] = "payload"
 	}
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// hangGets models an endpoint that accepts the request and never answers.
+		if r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/b/") && m.hangGets.Load() {
+			<-r.Context().Done()
+			return
+		}
 		m.mu.Lock()
 		defer m.mu.Unlock()
 		if denied || (m.denyList && r.URL.Query().Get("list-type") == "2") || (m.denyHead && r.Method == http.MethodHead) {
@@ -148,6 +156,11 @@ func newS3Mock(t *testing.T, keys []string, denied bool) *s3Mock {
 						w.WriteHeader(http.StatusOK)
 						w.(http.Flusher).Flush()
 						m.onGet()
+						if m.holdBodies.Load() {
+							// Headers sent, body withheld until the client gives up.
+							<-r.Context().Done()
+							return
+						}
 						fmt.Fprint(w, body)
 						return
 					}

@@ -6,6 +6,51 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- `accounts add` on an existing account keeps every option that is not given.
+  Rotating the secret key no longer resets the endpoint, region, default bucket
+  or path style to their defaults.
+- `env:NAME` references are resolved for every string field of an account, as
+  the documentation already promised, not only for the credentials. A reference
+  to an unset variable is now an error that names the field and the variable
+  instead of an empty value that surfaced as `access_key/secret_key is empty`.
+- Ctrl-C cancels the running command and removes the unfinished
+  `.scc-download-*.part` file; the process exits with status 130. A second
+  Ctrl-C exits immediately.
+- The configuration file is saved atomically (temporary file plus rename) and
+  always ends up mode 0600, so an interrupted write cannot leave a truncated
+  file with every account in it.
+- Every request gives up after waiting 60 seconds for the server to start
+  answering (`SCC_TIMEOUT` changes the limit; `0` waits forever). An endpoint
+  that accepted the connection but never replied used to hang the command.
+- `ls` prints its truncation notice in English like all other output.
+- `ls` no longer applies the terminal limit of 100 entries when stdout is
+  redirected to `/dev/null`.
+
+### Changed
+
+- Command-line mistakes exit with status 2 and point at `scc help <command>`;
+  operational failures keep status 1. An unknown flag used to print the flag
+  package's bare message with the same status as a failed transfer.
+- `rm` writes the full path of each deleted object to stderr, matching the
+  `--dry-run` listing, so a recursive delete leaves a record of what it took.
+- The transfer progress line is shortened to the terminal width instead of
+  wrapping and leaving residue that cannot be cleared.
+- The installer stops when the checksum cannot be checked instead of warning
+  and continuing (`--no-verify` skips the check explicitly), exits with 2 on a
+  usage error as its header stated, prefers an install directory that is
+  already on `PATH`, resolves `--dir` to an absolute path for the source
+  build, and suggests a startup file the user's shell actually reads.
+
+### Added
+
+- `-v` and `-V` print the version, like `version` and `--version`.
+- `accounts add -secret-key -` reads the secret from standard input, without
+  echo on a terminal, so it never appears in the shell history.
+- `accounts add` rejects an endpoint that is not an `http://` or `https://`
+  URL before saving it.
+
 ## [0.8.2] - 2026-12-02
 
 ### Fixed

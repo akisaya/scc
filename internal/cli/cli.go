@@ -2,13 +2,70 @@ package cli
 
 import (
 	"context"
+	"errors"
+	"flag"
 	"fmt"
+	"os"
+	"os/signal"
 	"path/filepath"
 	"strings"
+	"syscall"
 
 	"github.com/akisaya/scc/internal/config"
 	"github.com/akisaya/scc/internal/s3x"
 )
+
+// ErrInterrupted is returned when Ctrl-C cancelled the command that was running.
+var ErrInterrupted = errors.New("interrupted")
+
+// UsageError marks a mistake in the command line itself rather than a failure
+// of the operation, so main can exit with a distinct code.
+type UsageError struct{ msg string }
+
+func (e *UsageError) Error() string { return e.msg }
+
+func usagef(format string, a ...any) error { return &UsageError{fmt.Sprintf(format, a...)} }
+
+// commandCtx is cancelled by the first Ctrl-C. Commands pass it to every
+// request, which stops the transfer and lets deferred cleanup run.
+var commandCtx = context.Background()
+
+// watchInterrupt cancels commandCtx on the first interrupt signal. A second
+// signal exits at once, for the case where cleanup does not return. The
+// returned function restores the default signal behaviour.
+func watchInterrupt() func() {
+	ctx, cancel := context.WithCancel(context.Background())
+	commandCtx = ctx
+	done := make(chan struct{})
+	sig := make(chan os.Signal, 2)
+	signal.Notify(sig, os.Interrupt, syscall.SIGTERM)
+	go func() {
+		select {
+		case <-sig:
+			cancel()
+			select {
+			case <-sig:
+				os.Exit(130)
+			case <-done:
+			}
+		case <-done:
+		}
+	}()
+	return func() {
+		signal.Stop(sig)
+		cancel()
+		close(done)
+	}
+}
+
+// parseFlags reports a bad flag with a pointer to the command's help instead
+// of the flag package's bare "flag provided but not defined".
+func parseFlags(fs *flag.FlagSet, command string, args []string) error {
+	if err := fs.Parse(args); err != nil {
+		return usagef("%v; run \"scc help %s\" for usage", err, command)
+	}
+	return nil
+}
 
 const usageText = `scc - a small S3-compatible file browser
 
@@ -42,16 +99,20 @@ commands:
   mb <acct>://bucket            create a bucket
   rb <acct>://bucket            delete an empty bucket
   web [-addr host:port]         start the browser UI (default from config listen)
-  version                       print the version (stamped by the release build)
+  version (-v)                  print the version (stamped by the release build)
   help [command]                show command usage, options and examples
+
+exit status: 0 success, 1 the operation failed, 2 wrong command line,
+             130 interrupted with Ctrl-C
 
 accounts add flags:
   -endpoint       S3 endpoint URL (omit for AWS)
   -region         region (default us-east-1)
   -access-key     access key id, or env:VAR
-  -secret-key     secret access key, or env:VAR
+  -secret-key     secret access key, env:VAR, or - to read from stdin
   -path-style     use path-style addressing (default when -endpoint is set)
   -default-bucket default bucket used by "acct:" without a bucket
+  (updating an account keeps the options that are not given)
 
 object paths use "<account>:" for the account root and "<account>:/dir/file"
 for a path inside the default bucket. A bucket is always named with a double
@@ -63,9 +124,22 @@ account names use letters, digits, '-', '_' and '.' (max 64 characters)
 
 config file: $SCC_CONFIG, else $XDG_CONFIG_HOME/scc/config.yaml,
              else ~/.config/scc/config.yaml
+SCC_TIMEOUT: seconds to wait for the server to answer each request (default
+             60; 0 waits forever), as "30s", "2m" or a number of seconds
 `
 
 func Run(args []string, version string) error {
+	stop := watchInterrupt()
+	defer stop()
+	err := run(args, version)
+	// A cancelled request surfaces as "context canceled"; name the cause instead.
+	if err != nil && errors.Is(err, context.Canceled) && commandCtx.Err() != nil {
+		return ErrInterrupted
+	}
+	return err
+}
+
+func run(args []string, version string) error {
 	if len(args) == 0 {
 		fmt.Print(usageText)
 		return nil
@@ -106,7 +180,7 @@ func Run(args []string, version string) error {
 	case "web":
 		return webCmd(rest, version)
 	default:
-		return fmt.Errorf("unknown command %q (try: scc help)", cmd)
+		return usagef("unknown command %q (try: scc help)", cmd)
 	}
 }
 
@@ -123,13 +197,13 @@ type target struct {
 func parseTarget(s string) (target, error) {
 	acct, rest, ok := strings.Cut(s, ":")
 	if !ok || acct == "" {
-		return target{}, fmt.Errorf("expected <account>:<path> or <account>://bucket/key, got %q", s)
+		return target{}, usagef("expected <account>:<path> or <account>://bucket/key, got %q", s)
 	}
 	if strings.HasPrefix(rest, "//") {
 		rest = strings.TrimPrefix(rest, "//")
 		bucket, key, _ := strings.Cut(rest, "/")
 		if bucket == "" {
-			return target{}, fmt.Errorf("expected <account>://bucket/key, got %q", s)
+			return target{}, usagef("expected <account>://bucket/key, got %q", s)
 		}
 		return target{acct: acct, bucket: bucket, key: key, explicit: true}, nil
 	}
@@ -215,7 +289,7 @@ func bucketTarget(s string) (*s3x.Client, string, error) {
 		return nil, "", err
 	}
 	if !t.explicit || t.key != "" {
-		return nil, "", fmt.Errorf("expected <account>://bucket, got %q", s)
+		return nil, "", usagef("expected <account>://bucket, got %q", s)
 	}
 	c, _, err := clientFor(t.acct)
 	return c, t.bucket, err
@@ -262,7 +336,7 @@ func flagsFirst(args []string, valueFlags ...string) []string {
 	return append(flags, pos...)
 }
 
-func ctx() context.Context { return context.Background() }
+func ctx() context.Context { return commandCtx }
 
 func humanSize(n int64) string {
 	const unit = 1024

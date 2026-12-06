@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"errors"
 	"flag"
 	"io"
 
@@ -13,11 +12,11 @@ func webCmd(args []string, version string) error {
 	fs := flag.NewFlagSet("web", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	addr := fs.String("addr", "", "listen address, e.g. 127.0.0.1:8080")
-	if err := fs.Parse(args); err != nil {
+	if err := parseFlags(fs, "web", args); err != nil {
 		return err
 	}
 	if fs.NArg() > 0 {
-		return errors.New("usage: scc web [-addr host:port]")
+		return usagef("usage: scc web [-addr host:port]")
 	}
 	cfg, err := config.Load()
 	if err != nil {

@@ -62,15 +62,42 @@ func Load() (*Config, error) {
 	return c, nil
 }
 
+// Save writes the configuration atomically: the YAML goes to a temporary file
+// in the same directory which then replaces the real one, so an interrupted
+// write can never leave a truncated file behind.
 func (c *Config) Save() error {
-	if err := os.MkdirAll(filepath.Dir(c.path), 0o700); err != nil {
-		return err
-	}
 	b, err := yaml.Marshal(c)
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(c.path, b, 0o600)
+	dir := filepath.Dir(c.path)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	f, err := os.CreateTemp(dir, ".config-*.tmp")
+	if err != nil {
+		return err
+	}
+	tmp := f.Name()
+	defer func() {
+		f.Close()
+		os.Remove(tmp)
+	}()
+	if _, err := f.Write(b); err != nil {
+		return err
+	}
+	if err := f.Chmod(0o600); err != nil {
+		return err
+	}
+	if err := f.Sync(); err != nil {
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	// Rename keeps the old file intact until the new one is complete, and the
+	// replacement always ends up 0600 whatever the previous mode was.
+	return os.Rename(tmp, c.path)
 }
 
 // ValidName checks that an account name is safe to use in CLI paths, URLs and
@@ -98,14 +125,42 @@ func ValidName(name string) error {
 	return nil
 }
 
-// Account returns a copy with env: indirections resolved, so secrets can stay out of the file.
-func (c *Config) Account(name string) (*Account, error) {
+// Raw returns the stored account without resolving env: references, so
+// "accounts add" can update one field and save the others back unchanged.
+func (c *Config) Raw(name string) (Account, bool) {
 	for _, a := range c.Accounts {
 		if a.Name == name {
-			a.AccessKey = expand(a.AccessKey)
-			a.SecretKey = expand(a.SecretKey)
-			return &a, nil
+			return a, true
 		}
+	}
+	return Account{}, false
+}
+
+// Account returns a copy with env: indirections resolved, so secrets can stay
+// out of the file. A reference to an unset variable is an error: silently
+// treating it as empty would only surface later as a confusing auth failure.
+func (c *Config) Account(name string) (*Account, error) {
+	for _, a := range c.Accounts {
+		if a.Name != name {
+			continue
+		}
+		for _, field := range []struct {
+			name string
+			to   *string
+		}{
+			{"endpoint", &a.Endpoint},
+			{"region", &a.Region},
+			{"access_key", &a.AccessKey},
+			{"secret_key", &a.SecretKey},
+			{"default_bucket", &a.DefaultBucket},
+		} {
+			v, err := expand(*field.to)
+			if err != nil {
+				return nil, fmt.Errorf("account %q: %s: %w", name, field.name, err)
+			}
+			*field.to = v
+		}
+		return &a, nil
 	}
 	return nil, fmt.Errorf("account %q not found (see: scc accounts list)", name)
 }
@@ -151,9 +206,18 @@ func (c *Config) Remove(name string) bool {
 	return false
 }
 
-func expand(s string) string {
-	if v, ok := strings.CutPrefix(s, "env:"); ok {
-		return os.Getenv(v)
+// expand resolves an "env:NAME" reference against the environment.
+func expand(s string) (string, error) {
+	v, ok := strings.CutPrefix(s, "env:")
+	if !ok {
+		return s, nil
 	}
-	return s
+	if v == "" {
+		return "", errors.New(`"env:" needs a variable name`)
+	}
+	value, set := os.LookupEnv(v)
+	if !set {
+		return "", fmt.Errorf("environment variable %s is not set", v)
+	}
+	return value, nil
 }

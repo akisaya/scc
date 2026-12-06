@@ -84,7 +84,7 @@ func TestLSFilesAndDirectories(t *testing.T) {
 				t.Errorf("ls output = %q, want %q", strings.Join(got, "\n"), tc.want)
 			}
 			if tc.warning {
-				if !strings.Contains(string(errOut), "只显示了前 2 项") {
+				if !strings.Contains(string(errOut), "showing the first 2 entries") {
 					t.Errorf("missing truncation warning: %q", errOut)
 				}
 			} else if tc.message != "" {

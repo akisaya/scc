@@ -21,15 +21,15 @@ func cpCmd(args []string) error {
 	recursive := fs.Bool("r", false, "copy recursively")
 	prefixMode := fs.Bool("p", false, "treat the S3 source as a raw prefix")
 	skipExisting := fs.Bool("skip-existing", false, "keep existing destination files or objects")
-	if err := fs.Parse(flagsFirst(args)); err != nil {
+	if err := parseFlags(fs, "cp", flagsFirst(args)); err != nil {
 		return err
 	}
 	if fs.NArg() != 2 {
-		return errors.New("usage: scc cp [-p] [-r] [--skip-existing] <src> <dst>")
+		return usagef("usage: scc cp [-p] [-r] [--skip-existing] <src> <dst>")
 	}
 	src, dst := fs.Arg(0), fs.Arg(1)
 	if *prefixMode && !isS3(src) {
-		return errors.New("cp -p requires an S3 source")
+		return usagef("cp -p requires an S3 source")
 	}
 	switch {
 	case isS3(src) && isS3(dst):
@@ -39,7 +39,7 @@ func cpCmd(args []string) error {
 	case isS3(dst):
 		return cpLocalToS3(src, dst, *recursive, *skipExisting)
 	default:
-		return errors.New("one side must be <account>://bucket/key")
+		return usagef("one side must be <account>://bucket/key")
 	}
 }
 
@@ -49,7 +49,7 @@ func cpS3ToLocal(src, dst string, recursive, prefixMode, skipExisting bool) erro
 		return err
 	}
 	if t.bucket == "" {
-		return errors.New("source needs a bucket; specify <account>://bucket or configure a default bucket")
+		return usagef("source needs a bucket; specify <account>://bucket or configure a default bucket")
 	}
 	ctx := ctx()
 	// HEAD shares the permission used by GET, so copying a file needs no listing access.
@@ -90,8 +90,8 @@ func cpS3ToLocal(src, dst string, recursive, prefixMode, skipExisting bool) erro
 	}
 	progress := newTransfer("downloaded", len(targets))
 	defer progress.finish()
-	if len(targets) == 0 && prefixMode {
-		noMatchingFiles(src, l)
+	if len(targets) == 0 {
+		noFilesSelected(src, l, prefixMode)
 	}
 	for _, o := range l.Objects {
 		if strings.HasSuffix(o.Key, "/") {
@@ -102,6 +102,16 @@ func cpS3ToLocal(src, dst string, recursive, prefixMode, skipExisting bool) erro
 		}
 	}
 	return nil
+}
+
+// noFilesSelected explains an empty selection: prefix mode has nothing that
+// matches, directory mode found a directory without files in it.
+func noFilesSelected(name string, l *s3x.Listing, prefixMode bool) {
+	if prefixMode {
+		noMatchingFiles(name, l)
+	} else if l.FolderMarker != nil {
+		fmt.Fprintf(os.Stderr, "empty directory: %s\n", name)
+	}
 }
 
 // Check the complete mapping before downloading: S3 keys can collide when
@@ -180,7 +190,7 @@ func cpLocalToS3(src, dst string, recursive, skipExisting bool) error {
 		return err
 	}
 	if t.bucket == "" {
-		return errors.New("destination needs a bucket")
+		return usagef("destination needs a bucket")
 	}
 	ctx := ctx()
 
@@ -201,7 +211,7 @@ func cpLocalToS3(src, dst string, recursive, skipExisting bool) error {
 		return upload(ctx, c, t.bucket, key, src, skipExisting, progress)
 	}
 	if !recursive {
-		return fmt.Errorf("%s is a directory, pass -r", src)
+		return usagef("%s is a directory, pass -r", src)
 	}
 	type job struct {
 		path, key string
@@ -290,7 +300,7 @@ func cpS3ToS3(src, dst string, recursive, prefixMode, skipExisting bool) error {
 		return err
 	}
 	if st.bucket == "" || dt.bucket == "" {
-		return errors.New("source and destination both need a bucket")
+		return usagef("source and destination both need a bucket")
 	}
 	if st.acct != dt.acct {
 		return errors.New("cross-account copy is not supported; download and upload instead")
@@ -335,8 +345,8 @@ func cpS3ToS3(src, dst string, recursive, prefixMode, skipExisting bool) error {
 	}
 	progress := newTransfer("copied", total)
 	defer progress.finish()
-	if total == 0 && prefixMode {
-		noMatchingFiles(src, l)
+	if total == 0 {
+		noFilesSelected(src, l, prefixMode)
 	}
 	for _, o := range l.Objects {
 		if strings.HasSuffix(o.Key, "/") {
