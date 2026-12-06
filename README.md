@@ -31,7 +31,7 @@ curl -fsSL https://raw.githubusercontent.com/akisaya/scc/main/install.sh | sh
 （优先选 `~/.local/bin`、`/usr/local/bin` 中已在 `PATH` 上且可写的那个，否则装到 `~/.local/bin`）。常用选项：
 
 ```bash
-curl -fsSL .../install.sh | sh -s -- --version v0.8.2   # 固定版本
+curl -fsSL .../install.sh | sh -s -- --version v0.9.0   # 固定版本
 curl -fsSL .../install.sh | sh -s -- --dir ~/bin        # 指定安装目录
 ```
 

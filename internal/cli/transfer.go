@@ -72,6 +72,8 @@ func (t *transfer) render() {
 	fmt.Fprint(os.Stderr, t.fitLine())
 }
 
+const progressPrefix = "\r\033[2K"
+
 // fitLine builds the progress line, shortened to the terminal width. The
 // caller holds t.mu.
 func (t *transfer) fitLine() string {
@@ -83,14 +85,14 @@ func (t *transfer) fitLine() string {
 	}, t.label)
 	format := func(l string) string {
 		if !t.streaming {
-			return fmt.Sprintf("\r\033[2K%d/%d copying %s (%s)", t.completed+t.skipped+1, t.total, l, humanSize(t.size))
+			return fmt.Sprintf(progressPrefix+"%d/%d copying %s (%s)", t.completed+t.skipped+1, t.total, l, humanSize(t.size))
 		}
 		percent := float64(0)
 		if t.size > 0 {
 			percent = min(100, 100*float64(t.current)/float64(t.size))
 		}
 		speed := int64(float64(t.current) / max(time.Since(t.started).Seconds(), 0.001))
-		return fmt.Sprintf("\r\033[2K%d/%d %s: %s/%s (%3.0f%%) %s/s", t.completed+t.skipped+1, t.total, l, humanSize(t.current), humanSize(t.size), percent, humanSize(speed))
+		return fmt.Sprintf(progressPrefix+"%d/%d %s: %s/%s (%3.0f%%) %s/s", t.completed+t.skipped+1, t.total, l, humanSize(t.current), humanSize(t.size), percent, humanSize(speed))
 	}
 	line := format(label)
 	// A line wider than the terminal wraps, and the "\r" that clears it cannot
@@ -98,7 +100,9 @@ func (t *transfer) fitLine() string {
 	// where the file name is. One column is left free because a line that fills
 	// the last cell may already wrap on some terminals.
 	if t.width > 0 {
-		if over := displayWidth(line) - (t.width - 1); over > 0 {
+		// The carriage return and clear-line escape take no terminal cells.
+		visible := strings.TrimPrefix(line, progressPrefix)
+		if over := displayWidth(visible) - (t.width - 1); over > 0 {
 			label = trimToWidth(label, displayWidth(label)-over)
 			line = format(label)
 		}

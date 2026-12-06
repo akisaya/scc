@@ -93,7 +93,7 @@ commands:
                                 (-p: raw S3 source prefix; -r: all levels)
   put [-r] [--skip-existing] <src> <dst>
                                 upload local files or directory contents to S3
-  rm [-p] [-r] [--dry-run] <S3-path>
+  rm [-p] [-r] [--dry-run] [--log FILE] <S3-path>
                                 delete files or directory contents
                                 (-p: raw prefix; --dry-run: preview only)
   mb <acct>://bucket            create a bucket

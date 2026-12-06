@@ -5,11 +5,11 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"strings"
 	"text/tabwriter"
 
 	"github.com/akisaya/scc/internal/s3x"
+	"golang.org/x/term"
 )
 
 func lsCmd(args []string) error {
@@ -87,12 +87,10 @@ func lsCmd(args []string) error {
 const defaultListLimit = 100
 
 func isTerminal(f *os.File) bool {
-	fi, err := f.Stat()
-	if err != nil || fi.Mode()&os.ModeCharDevice == 0 {
-		return false
-	}
-	// /dev/null is a character device too, but output sent there is piped away.
-	return !strings.EqualFold(filepath.Base(fi.Name()), filepath.Base(os.DevNull))
+	// A plain "is it a character device" check is wrong here: /dev/null is one,
+	// and os.Stdout keeps the name "/dev/stdout" even when redirected there.
+	// Only a real tty should enable terminal-only output.
+	return term.IsTerminal(int(f.Fd()))
 }
 
 // nameIn prints names relative to the directory portion of the prefix, so a

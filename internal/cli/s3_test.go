@@ -33,8 +33,9 @@ type s3Mock struct {
 	shortGet        string
 	shortChunkedGet string
 	deleteFailure   string
-	hangGets        atomic.Bool // accept object GETs but never send headers
-	holdBodies      atomic.Bool // send headers, withhold the body until the client goes away
+	deleteFailures  map[string]bool // additional per-key delete failures
+	hangGets        atomic.Bool     // accept object GETs but never send headers
+	holdBodies      atomic.Bool     // send headers, withhold the body until the client goes away
 	onGet           func()
 }
 
@@ -74,7 +75,7 @@ func newS3Mock(t *testing.T, keys []string, denied bool) *s3Mock {
 			}{}
 			for _, object := range request.Objects {
 				batch = append(batch, object.Key)
-				if object.Key == m.deleteFailure {
+				if object.Key == m.deleteFailure || (m.deleteFailures != nil && m.deleteFailures[object.Key]) {
 					response.Errors = append(response.Errors, struct{ Key, Code string }{object.Key, "AccessDenied"})
 				} else {
 					delete(m.objects, object.Key)

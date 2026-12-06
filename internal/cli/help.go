@@ -54,10 +54,10 @@ func helpCmd(args []string) error {
 		options = transferHelp
 		examples = "scc cp ./abc.txt minio:/docs/\nscc cp -r ./assets minio:/assets/\nscc cp --skip-existing minio:/abc.txt ./out/"
 	case "rm":
-		usage = "scc rm [-p] [-r] [--dry-run] <S3-path>"
+		usage = "scc rm [-p] [-r] [--dry-run] [--log FILE] <S3-path>"
 		description = "Delete a file or directory. Directory paths require -r.\nUse -p for raw prefix matching. An empty prefix cannot delete a whole bucket."
-		options = "  -p             match a raw S3 prefix\n  -r             include all directory levels\n  --dry-run      preview the exact objects without deleting\n"
-		examples = "scc rm minio:/abc.txt\nscc rm -r --dry-run minio:/docs\nscc rm -p -r --dry-run minio:/reports/202"
+		options = "  -p             match a raw S3 prefix\n  -r             include all directory levels\n  --dry-run      preview the exact objects without deleting\n  --log FILE     write every deleted and failed object to FILE (0600)\n"
+		examples = "scc rm minio:/abc.txt\nscc rm -r --dry-run minio:/docs\nscc rm -r --log deleted.txt minio:/docs"
 	case "cat":
 		usage, description = "scc cat <S3-file>", "Write an exact object's contents to stdout."
 		examples = "scc cat minio:/docs/README.md"

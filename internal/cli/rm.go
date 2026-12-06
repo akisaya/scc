@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"bufio"
 	"flag"
 	"fmt"
 	"io"
@@ -15,11 +16,12 @@ func rmCmd(args []string) error {
 	recursive := fs.Bool("r", false, "delete directory contents recursively")
 	prefixMode := fs.Bool("p", false, "treat the path as a raw S3 prefix")
 	dryRun := fs.Bool("dry-run", false, "show selected objects without deleting")
-	if err := parseFlags(fs, "rm", flagsFirst(args)); err != nil {
+	logPath := fs.String("log", "", "write the full list of deleted and failed objects to FILE")
+	if err := parseFlags(fs, "rm", flagsFirst(args, "log")); err != nil {
 		return err
 	}
 	if fs.NArg() != 1 {
-		return usagef("usage: scc rm [-p] [-r] [--dry-run] <S3-path>")
+		return usagef("usage: scc rm [-p] [-r] [--dry-run] [--log FILE] <S3-path>")
 	}
 	c, t, err := withTarget(fs.Arg(0))
 	if err != nil {
@@ -70,15 +72,75 @@ func rmCmd(args []string) error {
 		fmt.Fprintf(os.Stderr, "dry run: %d object(s), %s; nothing deleted\n", len(keys), humanSize(size))
 		return nil
 	}
-	n, err := c.DeleteKeys(ctx(), t.bucket, keys)
-	if err != nil {
-		return fmt.Errorf("deleted %d object(s) before error: %w", n, err)
+	deleted, failures, deleteErr := c.DeleteKeys(ctx(), t.bucket, keys)
+	sizeByKey := make(map[string]int64, len(objects))
+	for _, object := range objects {
+		sizeByKey[object.Key] = object.Size
 	}
-	// Name what was removed on stderr, like --dry-run does: the count alone
-	// leaves no record of which objects a recursive delete took.
-	for _, key := range keys {
-		fmt.Fprintf(os.Stderr, "deleted %s://%s/%s\n", t.acct, t.bucket, key)
+	var deletedSize int64
+	for _, key := range deleted {
+		deletedSize += sizeByKey[key]
 	}
-	fmt.Printf("deleted %d object(s)\n", n)
+	fullName := func(key string) string {
+		return fmt.Sprintf("%s://%s/%s", t.acct, t.bucket, key)
+	}
+
+	// A large recursive delete would otherwise flood stderr. Keep the console
+	// short and put the complete, line-by-line audit trail in a file when asked.
+	var logErr error
+	if *logPath != "" {
+		var f *os.File
+		f, logErr = os.OpenFile(*logPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+		if logErr == nil {
+			w := bufio.NewWriter(f)
+			for _, key := range deleted {
+				if _, logErr = fmt.Fprintf(w, "deleted %s\n", fullName(key)); logErr != nil {
+					break
+				}
+			}
+			if logErr == nil {
+				for _, failure := range failures {
+					if _, logErr = fmt.Fprintf(w, "failed %s: %s\n", fullName(failure.Key), failure.Code); logErr != nil {
+						break
+					}
+				}
+			}
+			if logErr == nil {
+				logErr = w.Flush()
+			}
+			if err := f.Close(); logErr == nil {
+				logErr = err
+			}
+			// OpenFile only applies 0600 to a new file; tighten an existing one.
+			if logErr == nil {
+				logErr = os.Chmod(*logPath, 0o600)
+			}
+		}
+	}
+
+	fmt.Fprintf(os.Stderr, "deleted %d object(s), %s", len(deleted), humanSize(deletedSize))
+	if len(failures) > 0 {
+		fmt.Fprintf(os.Stderr, "; failed %d", len(failures))
+	}
+	fmt.Fprintln(os.Stderr)
+	const maxFailureLines = 20
+	for i, f := range failures {
+		if i == maxFailureLines {
+			hint := "; rerun with --log FILE for the full list"
+			if *logPath != "" {
+				hint = "; see " + *logPath
+			}
+			fmt.Fprintf(os.Stderr, "... %d more failed object(s)%s\n", len(failures)-maxFailureLines, hint)
+			break
+		}
+		fmt.Fprintf(os.Stderr, "failed %s: %s\n", fullName(f.Key), f.Code)
+	}
+	if deleteErr != nil {
+		return fmt.Errorf("deleted %d object(s) before error: %w", len(deleted), deleteErr)
+	}
+	if logErr != nil {
+		return fmt.Errorf("deleted %d object(s), %s; %w", len(deleted), humanSize(deletedSize), logErr)
+	}
+	fmt.Printf("deleted %d object(s)\n", len(deleted))
 	return nil
 }

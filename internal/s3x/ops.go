@@ -181,28 +181,47 @@ func (c *Client) Delete(ctx context.Context, bucket, key string) error {
 	return err
 }
 
-// DeleteKeys deletes exactly the selected keys, reporting partial API failures.
-func (c *Client) DeleteKeys(ctx context.Context, bucket string, keys []string) (int, error) {
-	deleted := 0
+// DeleteFailure names an object the service refused to delete.
+type DeleteFailure struct {
+	Key  string
+	Code string
+}
+
+// DeleteKeys deletes exactly the selected keys. It returns the keys actually
+// removed and every per-object failure, so the caller can keep a full audit
+// log while printing only a short summary.
+func (c *Client) DeleteKeys(ctx context.Context, bucket string, keys []string) (deleted []string, failures []DeleteFailure, err error) {
+	deleted = make([]string, 0, len(keys))
 	for start := 0; start < len(keys); start += 1000 {
 		end := min(start+1000, len(keys))
-		batch := make([]types.ObjectIdentifier, 0, end-start)
-		for _, key := range keys[start:end] {
-			batch = append(batch, types.ObjectIdentifier{Key: aws.String(key)})
+		batch := keys[start:end]
+		objects := make([]types.ObjectIdentifier, 0, len(batch))
+		for _, key := range batch {
+			objects = append(objects, types.ObjectIdentifier{Key: aws.String(key)})
 		}
 		out, err := c.DeleteObjects(ctx, &s3.DeleteObjectsInput{
-			Bucket: aws.String(bucket), Delete: &types.Delete{Objects: batch, Quiet: aws.Bool(true)},
+			Bucket: aws.String(bucket), Delete: &types.Delete{Objects: objects, Quiet: aws.Bool(true)},
 		})
 		if err != nil {
-			return deleted, err
+			return deleted, failures, err
 		}
-		deleted += len(batch) - len(out.Errors)
+		failed := make(map[string]bool, len(out.Errors))
+		for _, e := range out.Errors {
+			key, code := aws.ToString(e.Key), aws.ToString(e.Code)
+			failed[key] = true
+			failures = append(failures, DeleteFailure{Key: key, Code: code})
+		}
+		for _, key := range batch {
+			if !failed[key] {
+				deleted = append(deleted, key)
+			}
+		}
 		if len(out.Errors) > 0 {
-			failure := out.Errors[0]
-			return deleted, fmt.Errorf("could not delete %q: %s (%d failed object(s))", aws.ToString(failure.Key), aws.ToString(failure.Code), len(out.Errors))
+			first := out.Errors[0]
+			return deleted, failures, fmt.Errorf("could not delete %q: %s (%d failed object(s))", aws.ToString(first.Key), aws.ToString(first.Code), len(out.Errors))
 		}
 	}
-	return deleted, nil
+	return deleted, failures, nil
 }
 
 // DeletePrefix removes every object under prefix, batching as the API requires.

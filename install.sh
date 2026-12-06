@@ -113,8 +113,19 @@ done
 command -v curl >/dev/null 2>&1 || die "curl is required but was not found"
 
 tmp=""
-cleanup() { [ -n "$tmp" ] && [ -d "$tmp" ] && rm -rf "$tmp"; }
-trap cleanup EXIT HUP INT TERM
+# The EXIT trap must not change the exit status: a usage error exits with 2
+# before $tmp is even set, and a failing test here used to turn that into 1.
+cleanup() {
+	if [ -n "$tmp" ] && [ -d "$tmp" ]; then
+		rm -rf "$tmp"
+	fi
+}
+trap cleanup EXIT
+# A signal has to end the installer; otherwise it carries on with a temp dir
+# that cleanup already removed and reports misleading download errors.
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 # ------------------------------------------------------------- platform
 

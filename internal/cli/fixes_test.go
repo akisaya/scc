@@ -1,8 +1,11 @@
 package cli
 
 import (
+	"bytes"
 	"errors"
+	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
 	"strings"
@@ -277,19 +280,114 @@ func TestDevNullIsNotATerminal(t *testing.T) {
 	}
 }
 
-func TestRmNamesWhatItDeleted(t *testing.T) {
+func TestRedirectedStdoutIsNotATerminal(t *testing.T) {
+	const helperEnv = "SCC_TEST_TERMINAL_HELPER"
+	if os.Getenv(helperEnv) == "1" {
+		fmt.Fprintln(os.Stderr, isTerminal(os.Stdout))
+		return
+	}
+	if runtime.GOOS == "windows" {
+		t.Skip("relies on /dev/null")
+	}
+	devnull, err := os.OpenFile(os.DevNull, os.O_WRONLY, 0)
+	if err != nil {
+		t.Skipf("cannot open %s: %v", os.DevNull, err)
+	}
+	defer devnull.Close()
+	// A forked test binary sees fd 1 as "/dev/stdout" even when the shell
+	// redirects it to /dev/null, which is exactly the case a name-based check
+	// got wrong.
+	cmd := exec.Command(os.Args[0], "-test.run=^TestRedirectedStdoutIsNotATerminal$")
+	cmd.Env = append(os.Environ(), helperEnv+"=1")
+	cmd.Stdout = devnull
+	var stderr bytes.Buffer
+	cmd.Stderr = &stderr
+	if err := cmd.Run(); err != nil {
+		t.Fatalf("helper process: %v; stderr=%q", err, stderr.String())
+	}
+	if got := strings.TrimSpace(stderr.String()); got != "false" {
+		t.Errorf("stdout redirected to %s: isTerminal = %s, want false (stderr=%q)", os.DevNull, got, stderr.String())
+	}
+}
+
+func TestRmSummarizesAndLogsDeletedObjects(t *testing.T) {
 	newS3Mock(t, []string{"docs/a", "docs/b", "empty/"}, false)
-	out, stderr, err := runCLI(t, "rm", "-r", "local:/docs")
+	log := filepath.Join(t.TempDir(), "deleted.log")
+	if err := os.WriteFile(log, []byte("old"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	out, stderr, err := runCLI(t, "rm", "-r", "-log", log, "local:/docs")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(stderr, "deleted 2 object(s), 14B") {
+		t.Errorf("stderr = %q, want a compact summary", stderr)
+	}
+	if strings.Contains(stderr, "deleted local://b/docs/") {
+		t.Errorf("stderr = %q, per-object lines should go to --log", stderr)
+	}
+	data, err := os.ReadFile(log)
 	if err != nil {
 		t.Fatal(err)
 	}
 	for _, want := range []string{"deleted local://b/docs/a", "deleted local://b/docs/b"} {
-		if !strings.Contains(stderr, want) {
-			t.Errorf("stderr = %q, want %q", stderr, want)
+		if !strings.Contains(string(data), want) {
+			t.Errorf("log = %q, want %q", data, want)
 		}
+	}
+	info, err := os.Stat(log)
+	if err != nil || info.Mode().Perm() != 0o600 {
+		t.Fatalf("log mode = %v, %v; want 600", info, err)
 	}
 	if strings.Contains(out, "local://b/") {
 		t.Errorf("object names went to stdout: %q", out)
+	}
+}
+
+func TestPartialDeleteNamesOnlyFailedObjects(t *testing.T) {
+	mock := newS3Mock(t, []string{"docs/a", "docs/b"}, false)
+	mock.deleteFailure = "docs/b"
+	log := filepath.Join(t.TempDir(), "deleted.log")
+	_, stderr, err := runCLI(t, "rm", "-r", "-log", log, "local:/docs")
+	if err == nil || !strings.Contains(err.Error(), "deleted 1 object(s) before error") {
+		t.Fatalf("error = %v, want a partial-failure report", err)
+	}
+	if !strings.Contains(stderr, "deleted 1 object(s), 7B; failed 1") ||
+		!strings.Contains(stderr, "failed local://b/docs/b: AccessDenied") {
+		t.Errorf("stderr = %q, want the summary and the failed object", stderr)
+	}
+	if strings.Contains(stderr, "deleted local://b/docs/a") {
+		t.Errorf("stderr = %q, per-object lines should go to --log", stderr)
+	}
+	data, err := os.ReadFile(log)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), "deleted local://b/docs/a") ||
+		!strings.Contains(string(data), "failed local://b/docs/b: AccessDenied") {
+		t.Errorf("log = %q, want both the removed and failed objects", data)
+	}
+}
+
+func TestRmFailureLinesAreCapped(t *testing.T) {
+	keys := make([]string, 0, 25)
+	failures := make(map[string]bool, 25)
+	for i := range 25 {
+		key := fmt.Sprintf("docs/f%02d", i)
+		keys = append(keys, key)
+		failures[key] = true
+	}
+	mock := newS3Mock(t, keys, false)
+	mock.deleteFailures = failures
+	_, stderr, err := runCLI(t, "rm", "-r", "local:/docs")
+	if err == nil || !strings.Contains(err.Error(), "25 failed object(s)") {
+		t.Fatalf("error = %v, want all 25 failures reported", err)
+	}
+	if got := strings.Count(stderr, "failed local://b/docs/"); got != 20 {
+		t.Errorf("failure lines = %d, want 20; stderr = %q", got, stderr)
+	}
+	if !strings.Contains(stderr, "... 5 more failed object(s); rerun with --log FILE for the full list") {
+		t.Errorf("stderr = %q, want the truncation hint", stderr)
 	}
 }
 
@@ -353,7 +451,7 @@ func TestProgressLineFitsTheTerminal(t *testing.T) {
 	progress.mu.Lock()
 	line := progress.fitLine()
 	progress.mu.Unlock()
-	if w := displayWidth(line) - 2; w > 59 { // minus the leading "\r" and escape
+	if w := displayWidth(strings.TrimPrefix(line, progressPrefix)); w > 59 {
 		t.Errorf("progress line is %d columns wide in a 60-column terminal: %q", w, line)
 	}
 	if !strings.Contains(line, "and-going/q4.pdf") || strings.Contains(line, "very/long") {

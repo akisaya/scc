@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- `ls` no longer limits output or prints a truncation notice when stdout is redirected to `/dev/null`; terminal detection now checks for a real tty.
+- The installer keeps its documented exit code 2 on usage errors and exits immediately on Ctrl-C, hangup or termination.
+- The transfer progress line ignores terminal escape codes when measuring its width, so long labels are no longer trimmed too far.
+- `rm` prints a compact summary on stderr (count, size and failed objects, capped at 20 lines) instead of every deleted path; `--log FILE` writes the full per-object list with mode 0600. Partial failures name the failed objects without claiming they were deleted.
+
 ## [0.9.0] - 2026-12-06
 
 ### Fixed
