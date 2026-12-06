@@ -33,6 +33,15 @@ jobs:
       - name: go vet
         run: go vet ./...
 
+      - name: installer syntax check
+        run: |
+          sh -n install.sh
+          # The installer is published verbatim, so it has to stay POSIX sh.
+          if grep -qE '^#!/bin/bash|\[\[|function [a-z]+\(\)' install.sh; then
+            echo "install.sh must stay POSIX sh (it runs behind curl | sh)"
+            exit 1
+          fi
+
       - name: go test
         run: go test -race ./...
 

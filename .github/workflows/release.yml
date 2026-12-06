@@ -73,6 +73,13 @@ jobs:
           path: artifacts
           merge-multiple: true
 
+      - name: Ship the installer
+        run: |
+          set -e
+          # Attach install.sh so https://github.com/<repo>/releases/latest/download/install.sh
+          # always serves the installer of the latest stable release.
+          cp install.sh artifacts/install.sh
+
       - name: Generate checksums
         run: |
           set -e

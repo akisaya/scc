@@ -21,6 +21,22 @@
 
 ## 安装
 
+**一行命令（macOS / Linux）：**
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/akisaya/scc/main/install.sh | sh
+```
+
+脚本会自动识别平台、下载对应版本的预编译包、校验 `checksums.txt` 中的 SHA-256 并安装到 `PATH`
+（`/usr/local/bin` 可写时装到那里，否则装到 `~/.local/bin`）。常用选项：
+
+```bash
+curl -fsSL .../install.sh | sh -s -- --version v0.8.2   # 固定版本
+curl -fsSL .../install.sh | sh -s -- --dir ~/bin        # 指定安装目录
+```
+
+macOS amd64、Linux arm64 等没有预编译包的平台，脚本会在检测到 Go 1.24+ 时自动从源码构建。
+
 **未安装 Go：** 从 [Releases](https://github.com/akisaya/scc/releases) 下载对应平台的预编译包（macOS arm64 / Linux amd64 / Windows amd64），解压后将 `scc` 放入 `PATH`。
 
 **已安装 [Go 1.24+](https://go.dev/dl/)：**
