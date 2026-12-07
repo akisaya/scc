@@ -72,6 +72,8 @@ scc accounts add minio -region eu-west-1      # 只改 region
 | `acct:/dir/file` | 默认桶内的路径；未设置默认桶时为错误 |
 | `acct://bucket/key` | 显式指定桶，始终不受默认桶影响 |
 
+`acct:/`（斜杠后没有路径）与 `acct:` 是同一个位置：没有默认桶时同样列出桶。账号根本来就是能到达的最外层，单个斜杠不承诺更多；只有带路径的 `acct:/dir/file` 才要求默认桶。
+
 Windows 本地绝对路径（如 `C:\data\a.txt` 和 `C:/data/a.txt`）按本地路径处理。Windows 上使用单字母账号的对象路径时，请用 `c://bucket/key` 显式指定桶，以免与盘符路径混淆。
 
 `buckets` 使用账号名。`mb`、`rb` 和 `use` 必须使用 `acct://bucket`，避免桶名被默认桶重定向。
@@ -134,6 +136,20 @@ scc help accounts add
 ## 命令说明
 
 ### `ls`：列文件与目录
+
+没有默认桶时，`ls acct:` 列出账号下的桶。首列是 `BUCKET` 而不是 `DIR`，stderr 还会说明下一步：用 `acct://bucket/` 显式进入，或用 `scc use acct://bucket` 把桶设为默认，之后 `acct:/` 就是桶内路径。
+
+```bash
+scc ls minio:
+```
+
+```text
+BUCKET  demo/
+BUCKET  photos/
+
+# stderr 同时给出一句提示：
+account "minio" has no default bucket; use minio://<bucket>/ or set one with scc use minio://<bucket>
+```
 
 不带 `-p` 且路径没有结尾 `/` 时，`ls` 优先匹配完整对象 key。存在同名文件就只列出该文件的大小、修改时间和文件名，带 `-r` 也不会列出名字以它开头的其他对象：
 

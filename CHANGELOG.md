@@ -6,6 +6,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- `ls` on an account without a default bucket labels the listed buckets
+  `BUCKET` instead of `DIR`, and prints one line on stderr saying how to enter
+  one or set a default. A bucket is not a directory, and the old output gave no
+  reason for the listing being buckets. `acct:/` still means the same place as
+  `acct:`: the account root, which is all there is without a default bucket.
+- A single-slash path without a default bucket now says why it needs one
+  before naming the two ways to proceed.
+
 ### Added
 
 - The web interface copies an object's location: each row and the preview has

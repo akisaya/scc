@@ -3,6 +3,8 @@ package cli
 import (
 	"strings"
 	"testing"
+
+	"github.com/akisaya/scc/internal/config"
 )
 
 func TestLSFilesAndDirectories(t *testing.T) {
@@ -105,5 +107,47 @@ func TestLSFilesAndDirectories(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// A bare account root only exists when no default bucket is set: it lists
+// buckets, which has to be labelled as such, and says how to reach the objects.
+// "acct:/" means the same place, not a stricter one, so both forms stay equal.
+func TestLSAccountWithoutDefaultBucket(t *testing.T) {
+	mock := newS3Mock(t, []string{"docs/a.txt"}, false)
+	mock.buckets = []string{"b", "other"}
+	cfg, err := config.Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg.Upsert(config.Account{Name: "plain", Endpoint: mock.endpoint, AccessKey: "k", SecretKey: "s", PathStyle: true})
+	if err := cfg.Save(); err != nil {
+		t.Fatal(err)
+	}
+
+	out, errOut, err := runCLI(t, "ls", "plain:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
+		got = append(got, strings.Join(strings.Fields(line), " "))
+	}
+	if want := "BUCKET b/,BUCKET other/"; strings.Join(got, ",") != want {
+		t.Errorf("ls plain: = %q, want %q", strings.Join(got, ","), want)
+	}
+	if !strings.Contains(errOut, `account "plain" has no default bucket`) {
+		t.Errorf("stderr = %q, want it to explain the missing default bucket", errOut)
+	}
+	if !strings.Contains(errOut, "scc use plain://<bucket>") {
+		t.Errorf("stderr = %q, want it to show how to set a default bucket", errOut)
+	}
+
+	same, _, err := runCLI(t, "ls", "plain:/")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if same != out {
+		t.Errorf("ls plain:/ = %q, want the same listing as plain: %q", same, out)
 	}
 }

@@ -276,7 +276,7 @@ func resolveTarget(t target, def string) (target, error) {
 		if t.key == "" {
 			return t, nil
 		}
-		return target{}, fmt.Errorf("account %q has no default bucket; use %s://bucket/... or set one with scc use %s://bucket", t.acct, t.acct, t.acct)
+		return target{}, fmt.Errorf("account %q has no default bucket: a single-slash path needs one; use %s://bucket/key, or set one with scc use %s://bucket", t.acct, t.acct, t.acct)
 	}
 	t.bucket = def
 	return t, nil

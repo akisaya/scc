@@ -44,8 +44,14 @@ func lsCmd(args []string) error {
 			return err
 		}
 		for _, n := range names {
-			fmt.Fprintf(w, "DIR\t%s/\n", n)
+			fmt.Fprintf(w, "BUCKET\t%s/\n", n)
 		}
+		// The account root only exists when no default bucket is set. Say why the
+		// listing is buckets and not files, and how to reach the objects: the
+		// label alone still leaves the next step to guesswork.
+		w.Flush()
+		fmt.Fprintf(os.Stderr, "account %q has no default bucket; use %s://<bucket>/ or set one with scc use %s://<bucket>\n",
+			t.acct, t.acct, t.acct)
 		return nil
 	}
 

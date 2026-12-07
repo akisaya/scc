@@ -40,11 +40,13 @@ type s3Mock struct {
 	deleteRequests  int    // DeleteObjects requests received
 	holdDelete      int    // the DeleteObjects request (1-based) that never gets an answer
 	onDeleteHold    func() // called when that request arrives
+	endpoint        string
+	buckets         []string // names returned by ListBuckets
 }
 
 func newS3Mock(t *testing.T, keys []string, denied bool) *s3Mock {
 	t.Helper()
-	m := &s3Mock{objects: make(map[string]string)}
+	m := &s3Mock{objects: make(map[string]string), buckets: []string{"b"}}
 	for _, key := range keys {
 		m.objects[key] = "payload"
 	}
@@ -62,6 +64,24 @@ func newS3Mock(t *testing.T, keys []string, denied bool) *s3Mock {
 			return
 		}
 		q := r.URL.Query()
+		if r.Method == http.MethodGet && r.URL.Path == "/" {
+			type bucket struct {
+				Name         string
+				CreationDate string
+			}
+			page := struct {
+				XMLName xml.Name `xml:"ListAllMyBucketsResult"`
+				Buckets []bucket `xml:"Buckets>Bucket"`
+			}{}
+			for _, name := range m.buckets {
+				page.Buckets = append(page.Buckets, bucket{name, "2026-01-01T00:00:00Z"})
+			}
+			w.Header().Set("Content-Type", "application/xml")
+			if err := xml.NewEncoder(w).Encode(page); err != nil {
+				t.Error(err)
+			}
+			return
+		}
 		if r.Method == http.MethodPost && r.URL.Path == "/b" && q.Has("delete") {
 			var request struct {
 				Objects []struct{ Key string } `xml:"Object"`
@@ -230,6 +250,7 @@ func newS3Mock(t *testing.T, keys []string, denied bool) *s3Mock {
 	if err := cfg.Save(); err != nil {
 		t.Fatal(err)
 	}
+	m.endpoint = srv.URL
 	return m
 }
 

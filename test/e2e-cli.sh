@@ -30,7 +30,11 @@ check "invalid removal leaves both accounts" "2" "$("$BIN" accounts list | grep 
 
 "$BIN" mb "local://$B" || fail=$((fail+1))
 check "buckets" "1" "$("$BIN" buckets local | grep -c "^$B$")"
-check "no default bucket lists buckets" "1" "$("$BIN" ls plain: | grep -c "^DIR.*$B/")"
+check "no default bucket lists buckets" "1" "$("$BIN" ls plain: | grep -c "^BUCKET.*$B/")"
+check "account root explains the bucket listing" "1" \
+  "$("$BIN" ls plain: 2>&1 >/dev/null | grep -c 'has no default bucket')"
+check "ls plain:/ is the same place as ls plain:" "same" \
+  "$([ "$("$BIN" ls plain:)" = "$("$BIN" ls plain:/)" ] && echo same || echo different)"
 
 echo "hello scc" > "$T/a.txt"
 "$BIN" cp "$T/a.txt" "local:/docs/a.txt" >/dev/null || fail=$((fail+1))
