@@ -1,0 +1,69 @@
+internal/cli/cli.go
+  s_3290733a077f52::t_3184e33b96eaec 128-129
+internal/cli/help.go
+  s_3290733a077f52::t_4e8c64c4243bfe 59
+internal/cli/s3_test.go
+  s_3290733a077f52::t_f49d005021e493 83-92
+  s_3290733a077f52::t_479c082f277b66 61-65
+  s_3290733a077f52::t_92482d0e12c48c 41-46
+  s_3290733a077f52::t_4bac1857a46439 18
+internal/cli/rm.go
+  s_3290733a077f52::t_6abca367f2f8e5 75-85,91,98-99,102-103,107-112,114-116,130,133,135,138-181
+  s_3d707510bce11d::t_763ac71a9c0d1d 182
+install.sh
+  s_3290733a077f52::t_ceaae516659004 209-211,214-218,220-221
+internal/config/config_test.go
+  s_3290733a077f52::t_bb69b01b23754b 246-247,252,271,285,287,302
+  s_3290733a077f52::t_3240702eb3f1f8 240-245,248-251,253-270,272-284,286,288-301,303-305
+docs/cli.md
+  s_3290733a077f52::t_980a850a6588ac 445
+  s_3290733a077f52::t_d1eef64048126b 376
+  s_3290733a077f52::t_553bbb4890de58 441
+internal/s3x/client.go
+  s_3290733a077f52::t_36924575593be1 50-54,61,64-88
+  s_3290733a077f52::t_33a685dcfd53e9 20-23
+internal/cli/hardening_test.go
+  s_3290733a077f52::t_8eb552b7aaf810 4
+  s_3290733a077f52::t_41a2ad256ac8c9 50,52,54-72
+  s_3290733a077f52::t_8eeb952a0b8033 1-3,5-49,51,53,73-174
+internal/s3x/ops.go
+  s_3290733a077f52::t_6e2a47bbb556ea 260
+  s_3290733a077f52::t_98cee88b2e9310 277
+  s_3290733a077f52::t_a2bbe47906be09 190-206,216,218-219,225,229,233,235,238
+internal/config/config.go
+  s_3290733a077f52::t_bc3e05a69a25d8 73-77
+  s_3290733a077f52::t_2a2e2b3c4648b3 113-127
+  s_3290733a077f52::t_47ec323b352de7 104-112,128-145
+internal/cli/accounts.go
+  s_3290733a077f52::t_38ca5b5beb1109 199-200
+  s_3290733a077f52::t_3b8df7f65c8599 157,159,161-166,169,172,174,176-178,187-198,201-260
+  s_3290733a077f52::t_7548fe351997e3 5
+  s_3290733a077f52::t_5f53f769257dac 14
+  s_3290733a077f52::t_b2d8053efa0b9e 171,173
+CHANGELOG.md
+  s_3290733a077f52::t_1a6433ce9802a1 9-35
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.54-trip",
+  "base_commit_sha": "cd18afb887270e2e16be8210499e5f9f32890a06",
+  "prompts": {},
+  "sessions": {
+    "s_3290733a077f52": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c921678b-ce3a-400f-b058-e3c018f49a03",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "akisaya <akikevinsama@gmail.com>"
+    },
+    "s_3d707510bce11d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "4c7ecd91-9aa6-4726-a334-d8c250f00aa8",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "akisaya <akikevinsama@gmail.com>"
+    }
+  }
+}
