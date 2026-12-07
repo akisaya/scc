@@ -6,6 +6,14 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- The web interface copies an object's location: each row and the preview has
+  a "复制路径" action that puts `acct://bucket/key` (a directory with its
+  trailing slash) on the clipboard, ready to paste into any `scc` command.
+  On a plain-http address, where the browser denies the clipboard API, the
+  message shows the full path instead.
+
 ## [0.10.0] - 2026-12-07
 
 ### Changed

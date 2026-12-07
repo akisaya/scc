@@ -4,6 +4,7 @@ import { $, el, ICON, icon } from "./dom.js";
 import { state } from "./state.js";
 import { base, ext, fmtSize, fmtFull } from "./format.js";
 import { rawUrl } from "./api.js";
+import { copyUri } from "./clipboard.js";
 
 const IMG = ["png", "jpg", "jpeg", "gif", "webp", "svg", "bmp", "avif", "ico"];
 const VIDEO = ["mp4", "webm", "mov", "m4v", "ogv"];
@@ -117,6 +118,9 @@ export function preview(key, stepping) {
 export function initPreview() {
   $("#mprev").onclick = () => step(-1);
   $("#mnext").onclick = () => step(1);
+  // The header copies the file being shown, which is also the one the pager
+  // stepped to; the row buttons copy without opening the preview.
+  $("#mcopy").onclick = () => copyUri(current);
   // the account form shares this dialog; closing it must not leave the previous
   // file's body or the narrow class behind
   $("#modal").addEventListener("close", () => {

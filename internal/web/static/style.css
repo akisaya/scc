@@ -629,7 +629,7 @@ table { width: 100%; table-layout: fixed; border-collapse: collapse; }
 col.c-check { width: 42px; }
 col.c-size { width: 96px; }
 col.c-date { width: 150px; }
-col.c-act { width: 112px; }
+col.c-act { width: 140px; }
 
 thead th {
   position: sticky;
@@ -1025,8 +1025,8 @@ dialog::backdrop {
   tbody td, tbody th.name { height: auto; padding-top: 6px; padding-bottom: 6px; }
   .name-link { height: 24px; }
   .row-meta { display: block; }
-  /* three 26px buttons, 2px apart, inside 10px of padding on each side */
-  col.c-act { width: 104px; }
+  /* four 26px buttons, 2px apart, inside 10px of padding on each side */
+  col.c-act { width: 132px; }
 }
 
 /* The sidebar becomes a drawer, and the breadcrumbs get a row of their own:

@@ -9,6 +9,7 @@ import { paintActive } from "./sidebar.js";
 import { locLink, loadMore } from "./browse.js";
 import { preview } from "./preview.js";
 import { del, rename } from "./ops.js";
+import { copyUri } from "./clipboard.js";
 
 function paintSort() {
   document.querySelectorAll(".sort").forEach((b) => {
@@ -131,7 +132,10 @@ export function render() {
     link.append(icon(ICON.folder), el("span", "label", name + "/"));
     th.append(link);
     const act = el("td", "act");
-    act.append(actionBtn(ICON.trash, "删除目录及其内容", () => del(p, true), true));
+    act.append(
+      actionBtn(ICON.copy, "复制路径", () => copyUri(p)),
+      actionBtn(ICON.trash, "删除目录及其内容", () => del(p, true), true)
+    );
     tr.append(th, el("td", "num", "-"), el("td", "date", "-"), act);
     rows.append(tr);
   }
@@ -157,6 +161,7 @@ export function render() {
     const act = el("td", "act");
     act.append(
       actionBtn(ICON.download, "下载", () => { location.href = rawUrl(o.Key, true); }),
+      actionBtn(ICON.copy, "复制路径", () => copyUri(o.Key)),
       actionBtn(ICON.rename, "重命名", () => rename(o.Key)),
       actionBtn(ICON.trash, "删除", () => del(o.Key, false), true)
     );

@@ -11,6 +11,10 @@ export const ext = (k) => {
 };
 export const dirOf = (k) => k.slice(0, k.lastIndexOf("/") + 1);
 
+// s3Uri is the path form the CLI accepts, so a copied location can be pasted
+// into a terminal unchanged. A directory key keeps its trailing slash.
+export const s3Uri = (acct, bucket, key) => `${acct}://${bucket}/${key}`;
+
 export function fmtSize(n) {
   if (n < 1024) return n + " B";
   const u = ["KB", "MB", "GB", "TB"];
