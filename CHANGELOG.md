@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.9.2] - 2026-12-07
+
 ### Fixed
 
 - Ctrl-C at the hidden `secret key:` prompt of `accounts add -secret-key -`
