@@ -125,7 +125,8 @@ account names use letters, digits, '-', '_' and '.' (max 64 characters)
 config file: $SCC_CONFIG, else $XDG_CONFIG_HOME/scc/config.yaml,
              else ~/.config/scc/config.yaml
 SCC_TIMEOUT: seconds to wait for the server to answer each request (default
-             60; 0 waits forever), as "30s", "2m" or a number of seconds
+             60; 0 waits forever), as "30s", "2m" or a number of seconds;
+             server-side copy and batch delete wait at least 30m
 `
 
 func Run(args []string, version string) error {

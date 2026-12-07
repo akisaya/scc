@@ -15,6 +15,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/akisaya/scc/internal/config"
 )
@@ -37,6 +38,12 @@ type s3Mock struct {
 	hangGets        atomic.Bool     // accept object GETs but never send headers
 	holdBodies      atomic.Bool     // send headers, withhold the body until the client goes away
 	onGet           func()
+	// serverSideDelay holds back the answer to DeleteObjects and CopyObject, as
+	// servers do that reply only once the work is done (nanoseconds).
+	serverSideDelay atomic.Int64
+	deleteRequests  int    // DeleteObjects requests received
+	holdDelete      int    // the DeleteObjects request (1-based) that never gets an answer
+	onDeleteHold    func() // called when that request arrives
 }
 
 func newS3Mock(t *testing.T, keys []string, denied bool) *s3Mock {
@@ -50,6 +57,11 @@ func newS3Mock(t *testing.T, keys []string, denied bool) *s3Mock {
 		if r.Method == http.MethodGet && strings.HasPrefix(r.URL.Path, "/b/") && m.hangGets.Load() {
 			<-r.Context().Done()
 			return
+		}
+		serverSide := (r.Method == http.MethodPost && r.URL.Query().Has("delete")) ||
+			(r.Method == http.MethodPut && r.Header.Get("X-Amz-Copy-Source") != "")
+		if delay := time.Duration(m.serverSideDelay.Load()); serverSide && delay > 0 {
+			time.Sleep(delay)
 		}
 		m.mu.Lock()
 		defer m.mu.Unlock()
@@ -66,6 +78,16 @@ func newS3Mock(t *testing.T, keys []string, denied bool) *s3Mock {
 			if err := xml.NewDecoder(r.Body).Decode(&request); err != nil {
 				t.Error(err)
 				w.WriteHeader(400)
+				return
+			}
+			m.deleteRequests++
+			if m.deleteRequests == m.holdDelete {
+				// Drain the body so the server notices when the client goes away.
+				io.Copy(io.Discard, r.Body)
+				if m.onDeleteHold != nil {
+					m.onDeleteHold()
+				}
+				<-r.Context().Done()
 				return
 			}
 			var batch []string

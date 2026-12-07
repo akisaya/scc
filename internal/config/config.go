@@ -70,7 +70,11 @@ func (c *Config) Save() error {
 	if err != nil {
 		return err
 	}
-	dir := filepath.Dir(c.path)
+	target, err := saveTarget(c.path)
+	if err != nil {
+		return err
+	}
+	dir := filepath.Dir(target)
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
@@ -97,7 +101,48 @@ func (c *Config) Save() error {
 	}
 	// Rename keeps the old file intact until the new one is complete, and the
 	// replacement always ends up 0600 whatever the previous mode was.
-	return os.Rename(tmp, c.path)
+	return os.Rename(tmp, target)
+}
+
+// saveTarget returns the file that Save replaces. When the configuration path
+// is a symlink, as with a config kept in a dotfiles repository, that is the
+// file the link points to: renaming over the link itself would turn it into a
+// plain file and leave the real one stale. A dangling link resolves to the
+// missing file, which Save then creates, as writing through the link would.
+func saveTarget(p string) (string, error) {
+	fi, err := os.Lstat(p)
+	if errors.Is(err, fs.ErrNotExist) || (err == nil && fi.Mode()&fs.ModeSymlink == 0) {
+		return p, nil
+	}
+	if err != nil {
+		return "", err
+	}
+	resolved, err := filepath.EvalSymlinks(p)
+	if err == nil {
+		return resolved, nil
+	}
+	if !errors.Is(err, fs.ErrNotExist) {
+		return "", err
+	}
+	// EvalSymlinks gives up on a dangling link; follow it one hop at a time.
+	for range 40 {
+		fi, err := os.Lstat(p)
+		if errors.Is(err, fs.ErrNotExist) || (err == nil && fi.Mode()&fs.ModeSymlink == 0) {
+			return p, nil
+		}
+		if err != nil {
+			return "", err
+		}
+		link, err := os.Readlink(p)
+		if err != nil {
+			return "", err
+		}
+		if !filepath.IsAbs(link) {
+			link = filepath.Join(filepath.Dir(p), link)
+		}
+		p = link
+	}
+	return "", fmt.Errorf("%s: too many levels of symbolic links", p)
 }
 
 // ValidName checks that an account name is safe to use in CLI paths, URLs and

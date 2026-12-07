@@ -237,3 +237,69 @@ func TestSaveReplacesAtomicallyAndKeepsTheOldFileOnFailure(t *testing.T) {
 		t.Fatalf("failed save changed the configuration: %q, %v", after, err)
 	}
 }
+
+func TestSaveWritesThroughASymlinkedConfig(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("creating symlinks needs extra privileges on Windows")
+	}
+	dotfiles := t.TempDir()
+	target := filepath.Join(dotfiles, "scc.yaml")
+	if err := os.WriteFile(target, []byte("accounts: []\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(t.TempDir(), "config.yaml")
+	// A relative link, as dotfile managers usually create them.
+	rel, err := filepath.Rel(filepath.Dir(link), target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(rel, link); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("SCC_CONFIG", link)
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Upsert(Account{Name: "a", AccessKey: "k", SecretKey: "s"})
+	if err := c.Save(); err != nil {
+		t.Fatal(err)
+	}
+	if fi, err := os.Lstat(link); err != nil || fi.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("the symlink was replaced: %v, %v", fi, err)
+	}
+	data, err := os.ReadFile(target)
+	if err != nil || !strings.Contains(string(data), "name: a") {
+		t.Fatalf("the link target was not updated: %q, %v", data, err)
+	}
+	entries, err := os.ReadDir(dotfiles)
+	if err != nil || len(entries) != 1 {
+		t.Fatalf("temporary files left next to the target: %v, %v", entries, err)
+	}
+}
+
+func TestSaveCreatesTheTargetOfADanglingSymlink(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("creating symlinks needs extra privileges on Windows")
+	}
+	target := filepath.Join(t.TempDir(), "scc.yaml")
+	link := filepath.Join(t.TempDir(), "config.yaml")
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("SCC_CONFIG", link)
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Upsert(Account{Name: "a", AccessKey: "k", SecretKey: "s"})
+	if err := c.Save(); err != nil {
+		t.Fatal(err)
+	}
+	if fi, err := os.Lstat(link); err != nil || fi.Mode()&os.ModeSymlink == 0 {
+		t.Fatalf("the symlink was replaced: %v, %v", fi, err)
+	}
+	if data, err := os.ReadFile(target); err != nil || !strings.Contains(string(data), "name: a") {
+		t.Fatalf("the missing target was not created: %q, %v", data, err)
+	}
+}

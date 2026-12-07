@@ -6,6 +6,33 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- Ctrl-C at the hidden `secret key:` prompt of `accounts add -secret-key -`
+  ends the command at once with status 130 and leaves terminal echo on. It used
+  to be ignored the first time, and the second Ctrl-C exited with echo still
+  disabled. Ctrl-C or SIGTERM also ends a wait for the secret on a pipe.
+- The installer no longer picks an install directory that is on `PATH` but
+  cannot be created, such as `/usr/local/bin` on a fresh Apple silicon Mac,
+  where it stopped with `cannot create /usr/local/bin`; it moves on to the next
+  candidate.
+- Saving the configuration writes through a symlinked `config.yaml` (for
+  example one kept in a dotfiles repository) instead of replacing the link with
+  a plain file.
+- `rm --log FILE` opens the file before deleting anything, so a path that
+  cannot be written stops the command with nothing deleted. A regular file is
+  made private before it is written; a device such as `/dev/stdout` keeps its
+  mode.
+- `rm` accounts for every selected object: the summary and the `--log` file
+  also list objects whose request ended without an answer (`unconfirmed`, for
+  example after Ctrl-C or a timeout, which may already be gone) and objects
+  never sent because an earlier batch failed (`not-attempted`).
+- Server-side copies and batch deletes wait up to 30 minutes for the server's
+  answer (or `SCC_TIMEOUT` if longer; `0` still waits forever). Servers that
+  reply only once a large `CopyObject` or a 1000-object delete has finished
+  used to hit the 60-second default, and the SDK repeated the whole operation
+  three times before failing.
+
 ## [0.9.1] - 2026-12-06
 
 ### Fixed

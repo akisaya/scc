@@ -206,13 +206,19 @@ on_path() {
 
 # Prefer a directory that is already on PATH: installing into a writable
 # /usr/local/bin that the shell never looks at only trades one problem for
-# another. A candidate that does not exist yet counts if its parent can create it.
+# another. A candidate that does not exist yet counts only if it can actually
+# be created: macOS puts /usr/local/bin on PATH through /etc/paths even where
+# the directory is missing and /usr/local belongs to root.
 if [ -z "$dir" ]; then
 	for candidate in "$HOME/.local/bin" /usr/local/bin; do
-		if on_path "$candidate" && { [ -w "$candidate" ] || [ ! -e "$candidate" ]; }; then
-			dir=$candidate
-			break
+		on_path "$candidate" || continue
+		if [ -d "$candidate" ]; then
+			[ -w "$candidate" ] || continue
+		elif [ -e "$candidate" ] || ! mkdir -p "$candidate" 2>/dev/null; then
+			continue
 		fi
+		dir=$candidate
+		break
 	done
 fi
 if [ -z "$dir" ]; then

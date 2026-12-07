@@ -72,57 +72,48 @@ func rmCmd(args []string) error {
 		fmt.Fprintf(os.Stderr, "dry run: %d object(s), %s; nothing deleted\n", len(keys), humanSize(size))
 		return nil
 	}
-	deleted, failures, deleteErr := c.DeleteKeys(ctx(), t.bucket, keys)
+	// A large recursive delete would otherwise flood stderr. Keep the console
+	// short and put the complete, line-by-line audit trail in a file when asked.
+	// The file is opened before anything is deleted, so a path that cannot be
+	// written stops the command instead of losing the record afterwards.
+	var logFile *os.File
+	if *logPath != "" {
+		if logFile, err = openDeleteLog(*logPath); err != nil {
+			return err
+		}
+	}
+	result, deleteErr := c.DeleteKeys(ctx(), t.bucket, keys)
 	sizeByKey := make(map[string]int64, len(objects))
 	for _, object := range objects {
 		sizeByKey[object.Key] = object.Size
 	}
 	var deletedSize int64
-	for _, key := range deleted {
+	for _, key := range result.Deleted {
 		deletedSize += sizeByKey[key]
 	}
 	fullName := func(key string) string {
 		return fmt.Sprintf("%s://%s/%s", t.acct, t.bucket, key)
 	}
-
-	// A large recursive delete would otherwise flood stderr. Keep the console
-	// short and put the complete, line-by-line audit trail in a file when asked.
 	var logErr error
-	if *logPath != "" {
-		var f *os.File
-		f, logErr = os.OpenFile(*logPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
-		if logErr == nil {
-			w := bufio.NewWriter(f)
-			for _, key := range deleted {
-				if _, logErr = fmt.Fprintf(w, "deleted %s\n", fullName(key)); logErr != nil {
-					break
-				}
-			}
-			if logErr == nil {
-				for _, failure := range failures {
-					if _, logErr = fmt.Fprintf(w, "failed %s: %s\n", fullName(failure.Key), failure.Code); logErr != nil {
-						break
-					}
-				}
-			}
-			if logErr == nil {
-				logErr = w.Flush()
-			}
-			if err := f.Close(); logErr == nil {
-				logErr = err
-			}
-			// OpenFile only applies 0600 to a new file; tighten an existing one.
-			if logErr == nil {
-				logErr = os.Chmod(*logPath, 0o600)
-			}
-		}
+	if logFile != nil {
+		logErr = writeDeleteLog(logFile, result, fullName)
 	}
 
-	fmt.Fprintf(os.Stderr, "deleted %d object(s), %s", len(deleted), humanSize(deletedSize))
+	failures := result.Failed
+	fmt.Fprintf(os.Stderr, "deleted %d object(s), %s", len(result.Deleted), humanSize(deletedSize))
 	if len(failures) > 0 {
 		fmt.Fprintf(os.Stderr, "; failed %d", len(failures))
 	}
+	if n := len(result.Unconfirmed); n > 0 {
+		fmt.Fprintf(os.Stderr, "; unconfirmed %d", n)
+	}
+	if n := len(result.NotAttempted); n > 0 {
+		fmt.Fprintf(os.Stderr, "; not attempted %d", n)
+	}
 	fmt.Fprintln(os.Stderr)
+	if n := len(result.Unconfirmed); n > 0 {
+		fmt.Fprintf(os.Stderr, "the request for %d object(s) ended without an answer; some or all of them may already be gone (rerun with --dry-run to see what is left)\n", n)
+	}
 	const maxFailureLines = 20
 	for i, f := range failures {
 		if i == maxFailureLines {
@@ -136,11 +127,56 @@ func rmCmd(args []string) error {
 		fmt.Fprintf(os.Stderr, "failed %s: %s\n", fullName(f.Key), f.Code)
 	}
 	if deleteErr != nil {
-		return fmt.Errorf("deleted %d object(s) before error: %w", len(deleted), deleteErr)
+		return fmt.Errorf("deleted %d object(s) before error: %w", len(result.Deleted), deleteErr)
 	}
 	if logErr != nil {
-		return fmt.Errorf("deleted %d object(s), %s; %w", len(deleted), humanSize(deletedSize), logErr)
+		return fmt.Errorf("deleted %d object(s), %s; %w", len(result.Deleted), humanSize(deletedSize), logErr)
 	}
-	fmt.Printf("deleted %d object(s)\n", len(deleted))
+	fmt.Printf("deleted %d object(s)\n", len(result.Deleted))
 	return nil
+}
+
+// openDeleteLog creates or truncates the --log file. A regular file is made
+// private before anything is written to it, since OpenFile applies 0600 only
+// when it creates the file. A device such as /dev/stdout is used as it is:
+// changing its mode would affect every other user of that device.
+func openDeleteLog(path string) (*os.File, error) {
+	f, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0o600)
+	if err != nil {
+		return nil, fmt.Errorf("cannot write the --log file; nothing was deleted: %w", err)
+	}
+	fi, err := f.Stat()
+	if err == nil && fi.Mode().IsRegular() {
+		err = f.Chmod(0o600)
+	}
+	if err != nil {
+		f.Close()
+		return nil, fmt.Errorf("cannot prepare the --log file; nothing was deleted: %w", err)
+	}
+	return f, nil
+}
+
+// writeDeleteLog writes one line per key, starting with its outcome:
+// deleted, failed (with the service's error code), unconfirmed (the request
+// ended without an answer, so the object may be gone) or not-attempted.
+func writeDeleteLog(f *os.File, r s3x.DeleteResult, name func(string) string) error {
+	// bufio.Writer keeps the first write error and returns it from Flush.
+	w := bufio.NewWriter(f)
+	for _, key := range r.Deleted {
+		fmt.Fprintf(w, "deleted %s\n", name(key))
+	}
+	for _, failure := range r.Failed {
+		fmt.Fprintf(w, "failed %s: %s\n", name(failure.Key), failure.Code)
+	}
+	for _, key := range r.Unconfirmed {
+		fmt.Fprintf(w, "unconfirmed %s\n", name(key))
+	}
+	for _, key := range r.NotAttempted {
+		fmt.Fprintf(w, "not-attempted %s\n", name(key))
+	}
+	err := w.Flush()
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	return err
 }

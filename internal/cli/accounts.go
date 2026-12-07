@@ -2,6 +2,7 @@ package cli
 
 import (
 	"bufio"
+	"context"
 	"errors"
 	"flag"
 	"fmt"
@@ -10,6 +11,7 @@ import (
 	"os"
 	"strings"
 	"text/tabwriter"
+	"unicode/utf8"
 
 	"github.com/akisaya/scc/internal/config"
 
@@ -152,23 +154,110 @@ func validEndpoint(raw string) error {
 // when a terminal is attached, otherwise the first line, which suits
 // "printf '%s' "$SECRET" | scc accounts add ...".
 func readSecret() (string, error) {
-	if term.IsTerminal(int(os.Stdin.Fd())) {
+	if fd := int(os.Stdin.Fd()); term.IsTerminal(fd) {
 		fmt.Fprint(os.Stderr, "secret key: ")
-		secret, err := term.ReadPassword(int(os.Stdin.Fd()))
+		secret, err := readHidden(fd)
 		fmt.Fprintln(os.Stderr)
-		if err != nil {
+		switch {
+		case errors.Is(err, ErrInterrupted), errors.Is(err, context.Canceled):
+			return "", err
+		case errors.Is(err, io.EOF):
+			return "", errors.New("no secret key entered")
+		case err != nil:
 			return "", fmt.Errorf("could not read the secret key: %w", err)
 		}
-		return strings.TrimRight(string(secret), "\r\n"), nil
+		return secret, nil
 	}
-	line, err := bufio.NewReader(os.Stdin).ReadString('\n')
+	stdin := os.Stdin
+	line, err := untilInterrupted(func() (string, error) {
+		return bufio.NewReader(stdin).ReadString('\n')
+	})
 	if err != nil && line == "" {
+		if errors.Is(err, context.Canceled) {
+			return "", err
+		}
 		if errors.Is(err, io.EOF) {
 			return "", errors.New("no secret key on standard input")
 		}
 		return "", fmt.Errorf("could not read the secret key: %w", err)
 	}
 	return strings.TrimRight(line, "\r\n"), nil
+}
+
+// readHidden reads one line from the terminal without echo. It switches the
+// terminal to raw mode itself rather than calling term.ReadPassword: there
+// Ctrl-C raises SIGINT, which only cancels the command context while the read
+// keeps blocking, and the second Ctrl-C exits without restoring echo. In raw
+// mode Ctrl-C arrives as a byte, and the mode is restored on every return,
+// including a SIGTERM that cancels the context.
+func readHidden(fd int) (string, error) {
+	state, err := term.MakeRaw(fd)
+	if err != nil {
+		return "", err
+	}
+	defer term.Restore(fd, state)
+	stdin := os.Stdin
+	return untilInterrupted(func() (string, error) { return readRawLine(stdin) })
+}
+
+// readRawLine reads one line typed on a raw-mode terminal. It handles the few
+// editing keys a hidden prompt needs: backspace, Ctrl-U to start over, Ctrl-C
+// to give up and Ctrl-D on an empty line for end of input.
+func readRawLine(r io.Reader) (string, error) {
+	var line []byte
+	var b [1]byte
+	for {
+		n, err := r.Read(b[:])
+		if n == 0 {
+			if err == nil {
+				continue
+			}
+			if errors.Is(err, io.EOF) && len(line) > 0 {
+				return string(line), nil
+			}
+			return "", err
+		}
+		switch b[0] {
+		case '\r', '\n':
+			return string(line), nil
+		case 3: // Ctrl-C
+			return "", ErrInterrupted
+		case 4: // Ctrl-D
+			if len(line) == 0 {
+				return "", io.EOF
+			}
+		case 8, 127: // backspace and delete remove the last character
+			if len(line) > 0 {
+				_, size := utf8.DecodeLastRune(line)
+				line = line[:len(line)-size]
+			}
+		case 21: // Ctrl-U
+			line = line[:0]
+		default:
+			line = append(line, b[0])
+		}
+	}
+}
+
+// untilInterrupted runs a blocking read in its own goroutine, so Ctrl-C and
+// SIGTERM, which only cancel the command context, still end the wait. A read
+// that is abandoned this way stays blocked until the process exits.
+func untilInterrupted(read func() (string, error)) (string, error) {
+	type result struct {
+		s   string
+		err error
+	}
+	done := make(chan result, 1)
+	go func() {
+		s, err := read()
+		done <- result{s, err}
+	}()
+	select {
+	case r := <-done:
+		return r.s, r.err
+	case <-ctx().Done():
+		return "", ctx().Err()
+	}
 }
 
 func accountsList(cfg *config.Config) error {
