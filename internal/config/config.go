@@ -62,87 +62,15 @@ func Load() (*Config, error) {
 	return c, nil
 }
 
-// Save writes the configuration atomically: the YAML goes to a temporary file
-// in the same directory which then replaces the real one, so an interrupted
-// write can never leave a truncated file behind.
 func (c *Config) Save() error {
+	if err := os.MkdirAll(filepath.Dir(c.path), 0o700); err != nil {
+		return err
+	}
 	b, err := yaml.Marshal(c)
 	if err != nil {
 		return err
 	}
-	target, err := saveTarget(c.path)
-	if err != nil {
-		return err
-	}
-	dir := filepath.Dir(target)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
-	}
-	f, err := os.CreateTemp(dir, ".config-*.tmp")
-	if err != nil {
-		return err
-	}
-	tmp := f.Name()
-	defer func() {
-		f.Close()
-		os.Remove(tmp)
-	}()
-	if _, err := f.Write(b); err != nil {
-		return err
-	}
-	if err := f.Chmod(0o600); err != nil {
-		return err
-	}
-	if err := f.Sync(); err != nil {
-		return err
-	}
-	if err := f.Close(); err != nil {
-		return err
-	}
-	// Rename keeps the old file intact until the new one is complete, and the
-	// replacement always ends up 0600 whatever the previous mode was.
-	return os.Rename(tmp, target)
-}
-
-// saveTarget returns the file that Save replaces. When the configuration path
-// is a symlink, as with a config kept in a dotfiles repository, that is the
-// file the link points to: renaming over the link itself would turn it into a
-// plain file and leave the real one stale. A dangling link resolves to the
-// missing file, which Save then creates, as writing through the link would.
-func saveTarget(p string) (string, error) {
-	fi, err := os.Lstat(p)
-	if errors.Is(err, fs.ErrNotExist) || (err == nil && fi.Mode()&fs.ModeSymlink == 0) {
-		return p, nil
-	}
-	if err != nil {
-		return "", err
-	}
-	resolved, err := filepath.EvalSymlinks(p)
-	if err == nil {
-		return resolved, nil
-	}
-	if !errors.Is(err, fs.ErrNotExist) {
-		return "", err
-	}
-	// EvalSymlinks gives up on a dangling link; follow it one hop at a time.
-	for range 40 {
-		fi, err := os.Lstat(p)
-		if errors.Is(err, fs.ErrNotExist) || (err == nil && fi.Mode()&fs.ModeSymlink == 0) {
-			return p, nil
-		}
-		if err != nil {
-			return "", err
-		}
-		link, err := os.Readlink(p)
-		if err != nil {
-			return "", err
-		}
-		if !filepath.IsAbs(link) {
-			link = filepath.Join(filepath.Dir(p), link)
-		}
-		p = link
-	}
-	return "", fmt.Errorf("%s: too many levels of symbolic links", p)
+	return os.WriteFile(c.path, b, 0o600)
 }
 
 // ValidName checks that an account name is safe to use in CLI paths, URLs and

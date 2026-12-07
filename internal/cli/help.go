@@ -82,8 +82,8 @@ func helpCmd(args []string) error {
 		examples = "scc accounts list\nscc help accounts add"
 	case "accounts add":
 		usage, description = "scc accounts add <name> [flags]", "Add or update an account. Credentials may use env:VARIABLE.\nUpdating keeps every option that is not given on the command line."
-		options = "  -endpoint         S3 endpoint, http:// or https:// (omit for AWS)\n  -region           AWS region (default us-east-1)\n  -access-key       access key or env:VARIABLE (required)\n  -secret-key       secret key, env:VARIABLE, or - to read it from stdin (required)\n  -path-style       use path-style addressing (follows -endpoint unless set)\n  -default-bucket   bucket used by account-relative paths\n"
-		examples = "scc accounts add minio -endpoint http://127.0.0.1:9000 -access-key env:S3_KEY -secret-key env:S3_SECRET\nscc accounts add minio -secret-key -        # rotate the secret, keep the rest"
+		options = "  -endpoint         S3 endpoint, http:// or https:// (omit for AWS)\n  -region           AWS region (default us-east-1)\n  -access-key       access key or env:VARIABLE (required)\n  -secret-key       secret key or env:VARIABLE (required)\n  -path-style       use path-style addressing (follows -endpoint unless set)\n  -default-bucket   bucket used by account-relative paths\n"
+		examples = "scc accounts add minio -endpoint http://127.0.0.1:9000 -access-key env:S3_KEY -secret-key env:S3_SECRET\nscc accounts add minio -secret-key env:NEW_SECRET   # rotate the secret, keep the rest"
 	case "accounts list":
 		usage, description = "scc accounts list", "List configured accounts and the configuration path; secrets are never printed."
 	case "accounts rm":

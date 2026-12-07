@@ -109,7 +109,7 @@ accounts add flags:
   -endpoint       S3 endpoint URL (omit for AWS)
   -region         region (default us-east-1)
   -access-key     access key id, or env:VAR
-  -secret-key     secret access key, env:VAR, or - to read from stdin
+  -secret-key     secret access key, or env:VAR
   -path-style     use path-style addressing (default when -endpoint is set)
   -default-bucket default bucket used by "acct:" without a bucket
   (updating an account keeps the options that are not given)
@@ -125,8 +125,7 @@ account names use letters, digits, '-', '_' and '.' (max 64 characters)
 config file: $SCC_CONFIG, else $XDG_CONFIG_HOME/scc/config.yaml,
              else ~/.config/scc/config.yaml
 SCC_TIMEOUT: seconds to wait for the server to answer each request (default
-             60; 0 waits forever), as "30s", "2m" or a number of seconds;
-             server-side copy and batch delete wait at least 30m
+             60; 0 waits forever), as "30s", "2m" or a number of seconds
 `
 
 func Run(args []string, version string) error {

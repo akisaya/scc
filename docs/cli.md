@@ -35,14 +35,7 @@ scc accounts add aws -region ap-northeast-1 \
 
 常用参数：`-endpoint`、`-region`、`-access-key`、`-secret-key`、`-default-bucket`、`-path-style`。
 
-`-access-key` / `-secret-key` 可以写成 `env:NAME`，`scc` 会在使用时从环境变量读取，避免把密钥写入配置文件。`-secret-key -` 表示从标准输入读取密钥：终端下不回显，管道下取第一行，密钥不会进入 shell 历史。
-
-```bash
-scc accounts add r2 -endpoint https://<account-id>.r2.cloudflarestorage.com \
-  -access-key env:R2_ACCESS_KEY -secret-key -
-
-printf '%s' "$R2_SECRET_KEY" | scc accounts add r2 -endpoint https://... -access-key "$AK" -secret-key -
-```
+`-access-key` / `-secret-key` 可以写成 `env:NAME`，`scc` 会在使用时从环境变量读取，避免把密钥写入配置文件。
 
 ```bash
 scc accounts list          # 列出账号；不会输出 secret
@@ -56,7 +49,7 @@ scc accounts rm <name>     # 删除账号
 对已有账号再次执行 `accounts add` 就是更新：**没有给出的选项保持原值**。例如只轮换密钥时，endpoint、region、默认桶和 path-style 都不会变：
 
 ```bash
-scc accounts add minio -secret-key -          # 只换 secret，其余保持
+scc accounts add minio -secret-key env:NEW_SECRET   # 只换 secret，其余保持
 scc accounts add minio -region eu-west-1      # 只改 region
 ```
 
@@ -438,11 +431,9 @@ accounts:
 
 `scc accounts list` 会输出当前实际使用的路径。任何字符串值都可以写成 `env:NAME`，使用时从环境变量读取；引用的环境变量没有设置时会直接报错，并指出是哪个字段引用了哪个变量，而不是悄悄当成空值。
 
-配置文件以原子方式保存：先写同目录下的临时文件，再整体替换，写入中断不会留下残缺的配置；文件权限始终是 `0600`。如果配置路径是符号链接（比如指向 dotfiles 仓库），替换的是链接指向的文件，链接本身保持不变。
-
 ### 超时
 
-每个请求发出后最多等待服务端 `60s` 开始应答，超过即报错，避免端点 accepting 连接后不应答时命令一直挂着。这个限制只作用于"等待应答头"，不会打断正在传输的大文件。S3 之间的服务端复制和批量删除例外：有些服务端要等复制或删除做完才开始应答，这两类请求至少等 `30m`（`SCC_TIMEOUT` 更大时取它）。用环境变量 `SCC_TIMEOUT` 调整，支持 `30s`、`2m` 这样的时长或纯数字秒数，`0` 表示不限时：
+每个请求发出后最多等待服务端 `60s` 开始应答，超过即报错，避免端点 accepting 连接后不应答时命令一直挂着。这个限制只作用于"等待应答头"，不会打断正在传输的大文件。用环境变量 `SCC_TIMEOUT` 调整，支持 `30s`、`2m` 这样的时长或纯数字秒数，`0` 表示不限时：
 
 ```bash
 SCC_TIMEOUT=10s scc ls minio:/          # 内网低延迟环境

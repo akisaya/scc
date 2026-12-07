@@ -213,7 +213,7 @@ func (c *Client) DeleteKeys(ctx context.Context, bucket string, keys []string) (
 		}
 		out, err := c.DeleteObjects(ctx, &s3.DeleteObjectsInput{
 			Bucket: aws.String(bucket), Delete: &types.Delete{Objects: objects, Quiet: aws.Bool(true)},
-		}, c.serverSide()...)
+		})
 		if err != nil {
 			res.Unconfirmed, res.NotAttempted = batch, keys[end:]
 			return res, err
@@ -257,7 +257,7 @@ func (c *Client) DeletePrefix(ctx context.Context, bucket, prefix string) (int, 
 		if _, err := c.DeleteObjects(ctx, &s3.DeleteObjectsInput{
 			Bucket: aws.String(bucket),
 			Delete: &types.Delete{Objects: batch, Quiet: aws.Bool(true)},
-		}, c.serverSide()...); err != nil {
+		}); err != nil {
 			return n, err
 		}
 		n += len(batch)
@@ -274,7 +274,7 @@ func (c *Client) Copy(ctx context.Context, bucket, key string, src Ref) error {
 		Bucket:     aws.String(bucket),
 		Key:        aws.String(key),
 		CopySource: aws.String(escapeCopySource(src.Bucket, src.Key)),
-	}, c.serverSide()...)
+	})
 	return err
 }
 

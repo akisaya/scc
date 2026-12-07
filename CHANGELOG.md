@@ -6,6 +6,20 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- Server-side copies and batch deletes use the same response limit as every
+  other request again (`SCC_TIMEOUT`, default 60 seconds). For a server that
+  answers only once a large copy has finished, raise `SCC_TIMEOUT`.
+- The configuration file is written in place again with a plain write; the
+  temporary file plus rename from 0.9.0 and the symlink handling from 0.9.2
+  are gone. A new file is still created with mode 0600.
+
+### Removed
+
+- `accounts add -secret-key -` no longer reads the secret from standard input;
+  pass the secret directly or as `env:VAR`. A `-` is now stored as is.
+
 ## [0.9.2] - 2026-12-07
 
 ### Fixed

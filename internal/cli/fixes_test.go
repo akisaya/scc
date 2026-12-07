@@ -99,51 +99,6 @@ func TestAccountAddRejectsUnusableEndpoint(t *testing.T) {
 	}
 }
 
-func TestSecretKeyFromStdin(t *testing.T) {
-	for name, input := range map[string]string{"line": "s3cr3t\n", "no newline": "s3cr3t", "crlf": "s3cr3t\r\n"} {
-		t.Run(name, func(t *testing.T) {
-			t.Setenv("SCC_CONFIG", filepath.Join(t.TempDir(), "config.yaml"))
-			secret := filepath.Join(t.TempDir(), "stdin")
-			if err := os.WriteFile(secret, []byte(input), 0o600); err != nil {
-				t.Fatal(err)
-			}
-			f, err := os.Open(secret)
-			if err != nil {
-				t.Fatal(err)
-			}
-			defer f.Close()
-			old := os.Stdin
-			os.Stdin = f
-			defer func() { os.Stdin = old }()
-			if _, _, err := runCLI(t, "accounts", "add", "minio", "-endpoint", "http://127.0.0.1:9000", "-access-key", "k", "-secret-key", "-"); err != nil {
-				t.Fatal(err)
-			}
-			cfg, err := config.Load()
-			if err != nil {
-				t.Fatal(err)
-			}
-			if a, _ := cfg.Raw("minio"); a.SecretKey != "s3cr3t" {
-				t.Fatalf("stored secret = %q", a.SecretKey)
-			}
-		})
-	}
-}
-
-func TestSecretKeyFromEmptyStdinIsAnError(t *testing.T) {
-	t.Setenv("SCC_CONFIG", filepath.Join(t.TempDir(), "config.yaml"))
-	f, err := os.CreateTemp(t.TempDir(), "stdin")
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer f.Close()
-	old := os.Stdin
-	os.Stdin = f
-	defer func() { os.Stdin = old }()
-	if _, _, err := runCLI(t, "accounts", "add", "minio", "-access-key", "k", "-secret-key", "-"); err == nil {
-		t.Fatal("an empty secret from stdin was accepted")
-	}
-}
-
 func TestMissingSecretVariableIsNamed(t *testing.T) {
 	t.Setenv("SCC_CONFIG", filepath.Join(t.TempDir(), "config.yaml"))
 	cfg, err := config.Load()
