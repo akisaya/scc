@@ -110,9 +110,9 @@ func TestLSFilesAndDirectories(t *testing.T) {
 	}
 }
 
-// A bare account root only exists when no default bucket is set: it lists
-// buckets, which has to be labelled as such, and says how to reach the objects.
-// "acct:/" means the same place, not a stricter one, so both forms stay equal.
+// The account root — "acct:" without a default bucket, "acct://" or a bare
+// account name — lists buckets, labelled as such, and says how to reach the
+// objects. "acct:/" means the same place as "acct:", not a stricter one.
 func TestLSAccountWithoutDefaultBucket(t *testing.T) {
 	mock := newS3Mock(t, []string{"docs/a.txt"}, false)
 	mock.buckets = []string{"b", "other"}
@@ -149,5 +149,55 @@ func TestLSAccountWithoutDefaultBucket(t *testing.T) {
 	}
 	if same != out {
 		t.Errorf("ls plain:/ = %q, want the same listing as plain: %q", same, out)
+	}
+	// The bare name and the double-slash root name the same place.
+	for _, arg := range []string{"plain", "plain://", "plain:///"} {
+		root, rootErrOut, err := runCLI(t, "ls", arg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if root != out {
+			t.Errorf("ls %s = %q, want the same listing as plain: %q", arg, root, out)
+		}
+		if rootErrOut != errOut {
+			t.Errorf("ls %s stderr = %q, want the same hint as plain: %q", arg, rootErrOut, errOut)
+		}
+	}
+}
+
+// A default bucket changes what "acct:" lists, but not the account root: a
+// bare account name and "acct://" still list buckets, and the hint points at
+// the default bucket instead of a missing one.
+func TestLSAccountRootWithDefaultBucket(t *testing.T) {
+	mock := newS3Mock(t, []string{"a.txt"}, false) // account "local", default bucket "b"
+	mock.buckets = []string{"b", "other"}
+
+	for _, arg := range []string{"local", "local://", "local:///"} {
+		out, errOut, err := runCLI(t, "ls", arg)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var got []string
+		for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
+			got = append(got, strings.Join(strings.Fields(line), " "))
+		}
+		if want := "BUCKET b/,BUCKET other/"; strings.Join(got, ",") != want {
+			t.Errorf("ls %s = %q, want %q", arg, strings.Join(got, ","), want)
+		}
+		if !strings.Contains(errOut, `uses default bucket "b"`) || !strings.Contains(errOut, "local:/") {
+			t.Errorf("ls %s stderr = %q, want the default-bucket hint", arg, errOut)
+		}
+	}
+	// "acct:" keeps meaning the default bucket's root.
+	root, _, err := runCLI(t, "ls", "local:")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(root, "a.txt") || strings.Contains(root, "BUCKET") {
+		t.Errorf("ls local: = %q, want the default bucket's contents", root)
+	}
+	// mb and rb must still name a bucket outright.
+	if _, _, err := runCLI(t, "mb", "local://"); err == nil {
+		t.Error("mb local:// should fail without a bucket name")
 	}
 }

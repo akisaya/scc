@@ -22,9 +22,9 @@ func lsCmd(args []string) error {
 		return err
 	}
 	if fs.NArg() != 1 {
-		return usagef("usage: scc ls <account>:[/path] or <account>://bucket[/path] [-p] [-r] [-n N]")
+		return usagef("usage: scc ls <account> | <account>:[/path] | <account>://bucket[/path] [-p] [-r] [-n N]")
 	}
-	c, t, err := withTarget(fs.Arg(0))
+	c, acct, t, err := lsTarget(fs.Arg(0))
 	if err != nil {
 		return err
 	}
@@ -46,12 +46,17 @@ func lsCmd(args []string) error {
 		for _, n := range names {
 			fmt.Fprintf(w, "BUCKET\t%s/\n", n)
 		}
-		// The account root only exists when no default bucket is set. Say why the
-		// listing is buckets and not files, and how to reach the objects: the
-		// label alone still leaves the next step to guesswork.
+		// The account root lists buckets, not files. Say why and how to reach
+		// the objects next: the label alone still leaves the next step to
+		// guesswork. The reason differs depending on the default bucket.
 		w.Flush()
-		fmt.Fprintf(os.Stderr, "account %q has no default bucket; use %s://<bucket>/ or set one with scc use %s://<bucket>\n",
-			t.acct, t.acct, t.acct)
+		if def := acct.DefaultBucket; def != "" {
+			fmt.Fprintf(os.Stderr, "account %q uses default bucket %q; use %s:/ or %s://%s/ for its contents\n",
+				t.acct, def, t.acct, t.acct, def)
+		} else {
+			fmt.Fprintf(os.Stderr, "account %q has no default bucket; use %s://<bucket>/ or set one with scc use %s://<bucket>\n",
+				t.acct, t.acct, t.acct)
+		}
 		return nil
 	}
 

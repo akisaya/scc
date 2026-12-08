@@ -35,6 +35,14 @@ check "account root explains the bucket listing" "1" \
   "$("$BIN" ls plain: 2>&1 >/dev/null | grep -c 'has no default bucket')"
 check "ls plain:/ is the same place as ls plain:" "same" \
   "$([ "$("$BIN" ls plain:)" = "$("$BIN" ls plain:/)" ] && echo same || echo different)"
+check "bare account lists buckets" "1" "$("$BIN" ls plain | grep -c "^BUCKET.*$B/")"
+check "acct:// lists buckets" "1" "$("$BIN" ls plain:// | grep -c "^BUCKET.*$B/")"
+check "account root ignores a default bucket" "1" "$("$BIN" ls local:// | grep -c "^BUCKET.*$B/")"
+check "default bucket root hint" "1" \
+  "$("$BIN" ls local:// 2>&1 >/dev/null | grep -c 'uses default bucket')"
+check "acct: still names the default bucket" "0" "$("$BIN" ls local: | grep -c '^BUCKET')"
+check "mb rejects the account root" "1" \
+  "$("$BIN" mb local:// 2>&1 | grep -c 'expected <account>://bucket')"
 
 echo "hello scc" > "$T/a.txt"
 "$BIN" cp "$T/a.txt" "local:/docs/a.txt" >/dev/null || fail=$((fail+1))

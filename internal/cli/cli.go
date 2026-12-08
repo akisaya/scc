@@ -87,13 +87,13 @@ commands:
   accounts rm <name>            remove an account
   use <acct>://bucket           switch the bucket <acct>: resolves against
                                 (use <acct>: to clear it)
-  ls <acct>:[/path] [-p] [-r] [-n N]
-  ls <acct>://bucket[/path] [-p] [-r] [-n N]
-                                list buckets, objects or a directory
+  ls <acct> | <acct>:[/path] | <acct>://bucket[/path]
+                                list buckets, objects or a directory; a bare
+                                account name or <acct>:// always lists buckets
                                 (-p: raw S3 prefix; -r: all directory levels)
                                 (-n: entries to print; on a terminal 100 by
                                 default, -n 0 prints everything)
-  buckets <acct>                list buckets (use when a default bucket is set)
+  buckets <acct>                list buckets (same as: ls <acct>://)
   cat <acct>://bucket/key       write an object to stdout
   cp [-p] [-r] [--skip-existing] <src> <dst>
                                 copy between local and S3, or S3 to S3
@@ -124,11 +124,12 @@ accounts add flags:
   -default-bucket default bucket used by "acct:" without a bucket
   (updating an account keeps the options that are not given)
 
-object paths use "<account>:" for the account root and "<account>:/dir/file"
-for a path inside the default bucket. A bucket is always named with a double
-slash: "<account>://bucket/key" works with or without a default bucket. Without
-a default bucket, "<account>:/dir/file" is an error; set one with
-"scc use <account>://bucket".
+object paths use "<account>:" for the default bucket's root and
+"<account>:/dir/file" for a path inside it. A bucket is always named with a
+double slash: "<account>://bucket/key" works with or without a default bucket.
+"<account>://" — or a bare "<account>" with ls — is the account root, whose
+listing is the buckets. Without a default bucket, "<account>:/dir/file" is an
+error; set one with "scc use <account>://bucket".
 
 account names use letters, digits, '-', '_' and '.' (max 64 characters, and
 must not start with '-')
@@ -220,6 +221,11 @@ func parseTarget(s string) (target, error) {
 	}
 	if strings.HasPrefix(rest, "//") {
 		rest = strings.TrimPrefix(rest, "//")
+		// "acct://" is the account root: the place whose listing is the
+		// buckets, never the default bucket.
+		if rest == "" || rest == "/" {
+			return target{acct: acct, explicit: true}, nil
+		}
 		bucket, key, _ := strings.Cut(rest, "/")
 		if bucket == "" {
 			return target{}, usagef("expected <account>://bucket/key, got %q", s)
@@ -283,10 +289,41 @@ func withTarget(s string) (*s3x.Client, target, error) {
 	return c, t, nil
 }
 
+// lsTarget resolves an ls argument. Besides the path forms it accepts a bare
+// account name, which names the account root like "acct://" — the listing is
+// the buckets even when the account has a default bucket. The account is
+// returned so ls can explain how to reach the objects.
+func lsTarget(s string) (*s3x.Client, *config.Account, target, error) {
+	if name, ok := bareAccountName(s); ok {
+		c, acct, err := clientFor(name)
+		return c, acct, target{acct: name, explicit: true}, err
+	}
+	t, err := parseTarget(s)
+	if err != nil {
+		return nil, nil, t, err
+	}
+	c, acct, err := clientFor(t.acct)
+	if err != nil {
+		return nil, nil, t, err
+	}
+	t, err = resolveTarget(t, acct.DefaultBucket)
+	return c, acct, t, err
+}
+
+// bareAccountName reports whether s is a bare account name: no colon and no
+// path separators. Only ls accepts it, as the account root.
+func bareAccountName(s string) (string, bool) {
+	if s == "" || strings.ContainsAny(s, `:\/`) {
+		return "", false
+	}
+	return s, true
+}
+
 // resolveTarget assigns the account's default bucket to a relative path.
-// "acct://bucket/key" already names a bucket, so it is returned unchanged.
-// Without a default bucket only "acct:" (the account root) is valid; a relative
-// path is an error because naming a bucket requires the double-slash form.
+// "acct://bucket/key" already names a bucket, so it is returned unchanged, and
+// so is the account root "acct://". Without a default bucket only "acct:" (the
+// account root) is valid; a relative path is an error because naming a bucket
+// requires the double-slash form.
 func resolveTarget(t target, def string) (target, error) {
 	if t.explicit {
 		return t, nil
@@ -307,7 +344,7 @@ func bucketTarget(s string) (*s3x.Client, string, error) {
 	if err != nil {
 		return nil, "", err
 	}
-	if !t.explicit || t.key != "" {
+	if !t.explicit || t.bucket == "" || t.key != "" {
 		return nil, "", usagef("expected <account>://bucket, got %q", s)
 	}
 	c, _, err := clientFor(t.acct)

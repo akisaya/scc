@@ -20,7 +20,9 @@ func TestParseTarget(t *testing.T) {
 		{in: "minio://bucket/dir/a.txt", acct: "minio", bucket: "bucket", key: "dir/a.txt", explicit: true},
 		{in: "minio://bucket", acct: "minio", bucket: "bucket", explicit: true},
 		{in: "minio://bucket/", acct: "minio", bucket: "bucket", explicit: true},
-		{in: "minio://", wantErr: true},
+		{in: "minio://", acct: "minio", explicit: true},
+		{in: "minio:///", acct: "minio", explicit: true},
+		{in: "minio:////", wantErr: true},
 		{in: "/tmp/local-file", wantErr: true},
 		{in: "no-colon", wantErr: true},
 	}
@@ -90,6 +92,7 @@ func TestResolveTarget(t *testing.T) {
 		{"bucket name is never inferred", target{key: "langfuse/"}, "data", "data", "langfuse/", false},
 		{"explicit form bypasses the default", target{bucket: "langfuse", key: "x/y", explicit: true}, "data", "langfuse", "x/y", false},
 		{"explicit form without a default", target{bucket: "b", key: "k", explicit: true}, "", "b", "k", false},
+		{"explicit root bypasses the default", target{explicit: true}, "data", "", "", false},
 	}
 	for _, c := range cases {
 		got, err := resolveTarget(c.in, c.def)

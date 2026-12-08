@@ -6,6 +6,22 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `scc ls <account>` and `scc ls <account>://` list the account's buckets
+  regardless of any default bucket. Both name the account root explicitly,
+  like `mb`, `rb` and `use` name a bucket with `//`. The bare account name makes
+  bucket listing a first-class path instead of a special case of one config
+  state; `scc buckets <account>` remains an equivalent spelling.
+- When a default bucket is set, listing the account root now prints a hint for
+  reaching the default bucket's contents (`<account>:/`) instead of the old
+  "no default bucket" advice, which would have been wrong in that case.
+
+### Changed
+
+- `acct:` still resolves to the default bucket's root when one is set. To list
+  buckets in that state, use the bare account name or `acct://`.
+
 ## [0.12.1] - 2026-12-09
 
 ### Fixed

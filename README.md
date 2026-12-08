@@ -98,8 +98,8 @@ scc <command> [args]
 | `accounts add <name> [flags]` | 添加或更新账号 |
 | `accounts list` / `accounts rm <name>` | 列出账号 / 删除账号 |
 | `use <acct>://bucket` | 把 `bucket` 设为该账号的默认桶（使用 `<acct>:` 清除） |
-| `buckets <acct>` | 列桶，不受默认桶影响 |
-| `ls [-p] [-r] [-n N] <acct>:[/path]` / `<acct>://bucket[/path]` | 列桶、文件或目录；`-p` 按原始前缀匹配，`-r` 展开所有层级，`-n` 限制条数（终端默认 100，`0` 为全部） |
+| `buckets <acct>` | 列桶，不受默认桶影响（同 `ls <acct>://`） |
+| `ls [-p] [-r] [-n N] <acct>` / `<acct>:[/path]` / `<acct>://bucket[/path]` | 列桶、文件或目录；裸账号名和 `<acct>://` 始终列桶；`-p` 按原始前缀匹配，`-r` 展开所有层级，`-n` 限制条数（终端默认 100，`0` 为全部） |
 | `cat <acct>:/key` / `<acct>://bucket/key` | 把对象写到标准输出 |
 | `cp [-p] [-r] [--skip-existing] <src> <dst>` | 本地与 S3 互拷，或 S3 之间拷贝；可跳过已有目标 |
 | `get [-p] [-r] [--skip-existing] <src> [dst]` | 下载到本地，省略目标时保存到当前目录；可跳过已有文件 |
@@ -111,6 +111,7 @@ scc <command> [args]
 | `help [command]` / `<command> --help` | 显示用法、参数和示例 |
 
 ```bash
+scc ls minio                           # 列桶（同 scc ls minio://）
 scc ls minio:/abc.txt                  # 列出指定文件的大小、修改时间和名称
 scc ls -p minio:/reports/202           # 按前缀寻找文件或目录，只展示一层
 scc ls -p -r minio:/reports/202         # 展开全部匹配对象，输出完整 key
