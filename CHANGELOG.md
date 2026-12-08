@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-09
+
 ### Changed
 
 - The Web API returns each listed object as `key`, `size`, `last_modified` and
