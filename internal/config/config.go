@@ -85,6 +85,11 @@ func ValidName(name string) error {
 	if name == "." || name == ".." {
 		return fmt.Errorf("account name %q is not allowed", name)
 	}
+	// A leading '-' would make every reference ("scc ls -acct://...") look like
+	// a flag, so the account could only be used after a "--" terminator.
+	if strings.HasPrefix(name, "-") {
+		return fmt.Errorf("account name %q must not start with '-'", name)
+	}
 	for _, r := range name {
 		switch {
 		case r >= 'a' && r <= 'z',

@@ -11,7 +11,7 @@ func getCmd(args []string) error {
 	recursive := fs.Bool("r", false, "download recursively")
 	prefixMode := fs.Bool("p", false, "treat the S3 source as a raw prefix")
 	skipExisting := fs.Bool("skip-existing", false, "keep existing local files")
-	if err := parseFlags(fs, "get", flagsFirst(args)); err != nil {
+	if err := parseCommandFlags(fs, "get", args); err != nil {
 		return err
 	}
 	if fs.NArg() < 1 || fs.NArg() > 2 {

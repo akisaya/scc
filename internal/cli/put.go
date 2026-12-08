@@ -10,7 +10,7 @@ func putCmd(args []string) error {
 	fs.SetOutput(io.Discard)
 	recursive := fs.Bool("r", false, "upload directory contents recursively")
 	skipExisting := fs.Bool("skip-existing", false, "keep existing S3 objects")
-	if err := parseFlags(fs, "put", flagsFirst(args)); err != nil {
+	if err := parseCommandFlags(fs, "put", args); err != nil {
 		return err
 	}
 	if fs.NArg() != 2 {

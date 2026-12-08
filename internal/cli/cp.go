@@ -21,7 +21,7 @@ func cpCmd(args []string) error {
 	recursive := fs.Bool("r", false, "copy recursively")
 	prefixMode := fs.Bool("p", false, "treat the S3 source as a raw prefix")
 	skipExisting := fs.Bool("skip-existing", false, "keep existing destination files or objects")
-	if err := parseFlags(fs, "cp", flagsFirst(args)); err != nil {
+	if err := parseCommandFlags(fs, "cp", args); err != nil {
 		return err
 	}
 	if fs.NArg() != 2 {

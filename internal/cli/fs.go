@@ -18,7 +18,7 @@ func lsCmd(args []string) error {
 	recursive := fs.Bool("r", false, "list recursively")
 	prefixMode := fs.Bool("p", false, "treat the path as a raw S3 prefix")
 	limit := fs.Int("n", -1, "max entries to print: -1 = all when piped, 100 on a terminal; 0 = unlimited")
-	if err := parseFlags(fs, "ls", flagsFirst(args, "n")); err != nil {
+	if err := parseCommandFlags(fs, "ls", args, "n"); err != nil {
 		return err
 	}
 	if fs.NArg() != 1 {

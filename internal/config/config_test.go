@@ -95,7 +95,7 @@ func TestValidName(t *testing.T) {
 			t.Errorf("ValidName(%q) = %v, want nil", n, err)
 		}
 	}
-	bad := []string{"", ".", "..", "a/b", "a b", "a:b", "a@b", "中文", "café",
+	bad := []string{"", ".", "..", "-h", "-minio", "a/b", "a b", "a:b", "a@b", "中文", "café",
 		strings.Repeat("x", 65)}
 	for _, n := range bad {
 		if err := ValidName(n); err == nil {

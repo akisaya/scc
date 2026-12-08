@@ -17,7 +17,7 @@ func rmCmd(args []string) error {
 	prefixMode := fs.Bool("p", false, "treat the path as a raw S3 prefix")
 	dryRun := fs.Bool("dry-run", false, "show selected objects without deleting")
 	logPath := fs.String("log", "", "write the full list of deleted and failed objects to FILE")
-	if err := parseFlags(fs, "rm", flagsFirst(args, "log")); err != nil {
+	if err := parseCommandFlags(fs, "rm", args, "log"); err != nil {
 		return err
 	}
 	if fs.NArg() != 1 {

@@ -122,7 +122,12 @@ func TestFlagsFirst(t *testing.T) {
 		{"a b -r", "-r a b"},
 	}
 	for _, c := range cases {
-		got := strings.Join(flagsFirst(strings.Fields(c.in), "n"), " ")
+		ordered, err := flagsFirst(strings.Fields(c.in), "n")
+		if err != nil {
+			t.Errorf("flagsFirst(%q): %v", c.in, err)
+			continue
+		}
+		got := strings.Join(ordered, " ")
 		if got != c.want {
 			t.Errorf("flagsFirst(%q) = %q, want %q", c.in, got, c.want)
 		}

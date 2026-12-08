@@ -67,6 +67,16 @@ func parseFlags(fs *flag.FlagSet, command string, args []string) error {
 	return nil
 }
 
+// parseCommandFlags parses a command's flags after moving them ahead of its
+// positionals. valueFlags names the flags that consume the following argument.
+func parseCommandFlags(fs *flag.FlagSet, command string, args []string, valueFlags ...string) error {
+	ordered, err := flagsFirst(args, valueFlags...)
+	if err != nil {
+		return usagef("%v; run \"scc help %s\" for usage", err, command)
+	}
+	return parseFlags(fs, command, ordered)
+}
+
 const usageText = `scc - a small S3-compatible file browser
 
 usage: scc <command> [args]
@@ -120,7 +130,8 @@ slash: "<account>://bucket/key" works with or without a default bucket. Without
 a default bucket, "<account>:/dir/file" is an error; set one with
 "scc use <account>://bucket".
 
-account names use letters, digits, '-', '_' and '.' (max 64 characters)
+account names use letters, digits, '-', '_' and '.' (max 64 characters, and
+must not start with '-')
 
 config file: $SCC_CONFIG, else $XDG_CONFIG_HOME/scc/config.yaml,
              else ~/.config/scc/config.yaml
@@ -179,6 +190,14 @@ func run(args []string, version string) error {
 		return rbCmd(rest)
 	case "web":
 		return webCmd(rest, version)
+	case "version", "-v", "-V", "--version":
+		for _, a := range rest {
+			if a != "-v" && a != "-V" && a != "--version" {
+				return usagef("usage: scc version")
+			}
+		}
+		fmt.Println("scc", version)
+		return nil
 	default:
 		return usagef("unknown command %q (try: scc help)", cmd)
 	}
@@ -297,8 +316,10 @@ func bucketTarget(s string) (*s3x.Client, string, error) {
 
 // flagsFirst moves flags ahead of positionals, because the flag package stops at
 // the first positional argument ("ls acct: -n 5" should behave like "ls -n 5 acct:").
-// valueFlags names the flags that consume the following argument.
-func flagsFirst(args []string, valueFlags ...string) []string {
+// valueFlags names the flags that consume the following argument. A value flag
+// with nothing after it is an error: reordering would otherwise hand it the
+// positional that follows, and the command would complain about the wrong thing.
+func flagsFirst(args []string, valueFlags ...string) ([]string, error) {
 	takesValue := func(a string) bool {
 		name := strings.TrimLeft(a, "-")
 		if i := strings.IndexByte(name, '='); i >= 0 {
@@ -322,7 +343,10 @@ func flagsFirst(args []string, valueFlags ...string) []string {
 		}
 		if len(a) > 1 && a[0] == '-' {
 			flags = append(flags, a)
-			if takesValue(a) && i+1 < len(args) {
+			if takesValue(a) {
+				if i+1 == len(args) {
+					return nil, fmt.Errorf("flag needs an argument: %s", a)
+				}
 				i++
 				flags = append(flags, args[i])
 			}
@@ -333,7 +357,7 @@ func flagsFirst(args []string, valueFlags ...string) []string {
 	if literal {
 		flags = append(flags, "--")
 	}
-	return append(flags, pos...)
+	return append(flags, pos...), nil
 }
 
 func ctx() context.Context { return commandCtx }

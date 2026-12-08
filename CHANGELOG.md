@@ -6,6 +6,19 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- A flag that takes a value but is the last argument (`scc accounts add x
+  --access-key`) now reports `flag needs an argument: --access-key` instead of
+  a usage line that blamed the missing account name.
+- `scc version -v` prints the version again. The `version` command was handled
+  only when it was the sole argument, so a flag after it fell through to
+  `unknown command "version"`.
+- Account names may no longer start with `-`. `accounts add … -- -h` used to
+  create an account that only a `--` terminator could reach, so `accounts rm -h`
+  and `scc ls -h://…` failed with a flag error. Names already stored that way
+  can still be removed with `accounts remove -- <name>`.
+
 ## [0.12.0] - 2026-12-09
 
 ### Changed

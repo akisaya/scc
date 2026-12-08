@@ -31,7 +31,7 @@ func accountsCmd(args []string) error {
 	}
 	fs := flag.NewFlagSet(command, flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
-	if err := parseFlags(fs, command, flagsFirst(args[1:])); err != nil {
+	if err := parseCommandFlags(fs, command, args[1:]); err != nil {
 		return err
 	}
 	if fs.NArg() != want {
@@ -68,7 +68,7 @@ func accountsAdd(args []string) error {
 	sk := fs.String("secret-key", "", "secret access key")
 	pathStyle := fs.Bool("path-style", false, "use path-style addressing")
 	defBucket := fs.String("default-bucket", "", "default bucket")
-	if err := parseFlags(fs, "accounts add", flagsFirst(args, accountAddValueFlags...)); err != nil {
+	if err := parseCommandFlags(fs, "accounts add", args, accountAddValueFlags...); err != nil {
 		return err
 	}
 	if fs.NArg() != 1 {

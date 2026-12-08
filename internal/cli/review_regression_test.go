@@ -222,17 +222,23 @@ func TestAccountAddInterspersedFlags(t *testing.T) {
 	}
 }
 
-func TestAccountRemoveLiteralFlagName(t *testing.T) {
+func TestAccountNameLookingLikeFlagIsRejected(t *testing.T) {
 	t.Setenv("SCC_CONFIG", filepath.Join(t.TempDir(), "config.yaml"))
-	if _, _, err := runCLI(t, "accounts", "add", "-access-key", "k", "-secret-key", "s", "--", "-h"); err != nil {
-		t.Fatal(err)
+	// The "--" terminator still delivers "-h" as a literal name; it is the name
+	// rule, not flag parsing, that rejects it now.
+	_, _, err := runCLI(t, "accounts", "add", "-access-key", "k", "-secret-key", "s", "--", "-h")
+	if err == nil {
+		t.Fatal(`account name "-h" was accepted`)
 	}
-	if _, _, err := runCLI(t, "accounts", "remove", "--", "-h"); err != nil {
-		t.Fatal(err)
+	if !strings.Contains(err.Error(), "must not start with '-'") {
+		t.Fatalf("unexpected error: %v", err)
 	}
 	cfg, err := config.Load()
-	if err != nil || cfg.Exists("-h") {
-		t.Fatalf("literal account was not removed: %v", err)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Exists("-h") {
+		t.Fatal("rejected account was still stored")
 	}
 }
 
