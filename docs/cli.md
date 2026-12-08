@@ -7,8 +7,12 @@
 - [账号管理](#账号管理)：添加、查看和删除账号。
 - [路径、key 与 prefix](#路径key-与-prefix)：理解单斜杠、双斜杠、默认桶和 S3 prefix。
 - [命令总览](#命令总览)：全部命令及参数。
-- [命令说明](#命令说明)：`ls`、`cp`、`rm`、`cat` 等命令的具体行为。
+- [命令说明](#命令说明)：`ls` 的输出与截断、`cat`、`cp`、`get`、`put`、`rm` 的具体行为。
+- [统计数量](#统计数量)：用 `ls` 接 `awk` 统计对象和直接子目录。
+- [传输进度与覆盖](#传输进度与覆盖)：进度显示、Ctrl-C 清理、`--skip-existing`。
+- [桶与网页界面](#桶与网页界面)：`mb`、`rb`、`scc web`。
 - [配置](#配置)：配置文件位置、字段和 `env:` 凭证。
+- [超时](#超时)：`SCC_TIMEOUT` 与大批量操作如何调整。
 
 ## 账号管理
 
@@ -112,7 +116,7 @@ scc <command> [args]
 | `accounts list` / `accounts rm <name>` | 列出账号 / 删除账号 |
 | `use <acct>://bucket` | 设置默认桶；`use <acct>:` 清除默认桶 |
 | `buckets <acct>` | 列出账号下的桶，不受默认桶影响 |
-| `ls [-p] [-r] <acct>:[/path]` / `<acct>://bucket[/path]` | 列文件或目录；`-p` 按原始 prefix 匹配，`-r` 展开所有层级 |
+| `ls [-p] [-r] [-n N] <acct>:[/path]` / `<acct>://bucket[/path]` | 列文件或目录；`-p` 按原始 prefix 匹配，`-r` 展开所有层级，`-n` 限制条数 |
 | `cat <acct>:/key` / `<acct>://bucket/key` | 把一个对象写到标准输出 |
 | `cp [-p] [-r] [--skip-existing] <src> <dst>` | 本地与 S3 互拷，或 S3 之间拷贝；可跳过已有目标 |
 | `get [-p] [-r] [--skip-existing] <src> [dst]` | 下载到本地；省略目标时使用当前目录 |
@@ -341,7 +345,7 @@ scc put -r --skip-existing ./assets minio:/backup/
 
 ### 传输进度与覆盖
 
-`get`、`put` 和 `cp` 在终端中显示当前文件、完成数量、已传输大小、百分比和速度。S3 内的服务端复制只显示文件数量和当前对象，不推测字节进度。动态进度写入 stderr，通过管道或重定向 stdout 时自动关闭。路径比终端宽时会从开头截断，保留末尾的文件名，不会折行残影。
+`get`、`put` 和 `cp` 在终端中显示当前文件、完成数量、已传输大小、百分比和速度。S3 内的服务端复制只显示文件数量和当前对象，不推测字节进度。动态进度写入 stderr，stdout 或 stderr 任一不是终端（接了管道或重定向到文件）时自动关闭。路径比终端宽时会从开头截断，保留末尾的文件名，不会折行残影。
 
 按 Ctrl-C 会取消当前传输并清理未完成的 `.scc-download-*.part` 临时文件，已经下载完的文件保留，退出码为 `130`；连按两次会立即退出。
 
@@ -439,11 +443,13 @@ accounts:
 | `path_style` | 是否使用 path-style 寻址；MinIO、Ceph 等网关通常需要 `true` |
 | `default_bucket` | 默认桶，使 `acct:/path` 可以直接定位 |
 
-配置文件按以下顺序取第一个存在的文件：
+配置文件路径按以下顺序确定，前一项一旦设置就不再往后找：
 
 1. `$SCC_CONFIG`：完整文件路径。
 2. `$XDG_CONFIG_HOME/scc/config.yaml`
 3. `~/.config/scc/config.yaml`；macOS 和 Linux 一致。
+
+环境变量指向的文件还不存在也没关系：这个路径就是配置文件的路径，首次保存会创建它。
 
 `scc accounts list` 会输出当前实际使用的路径。任何字符串值都可以写成 `env:NAME`，使用时从环境变量读取；引用的环境变量没有设置时会直接报错，并指出是哪个字段引用了哪个变量，而不是悄悄当成空值。
 
@@ -455,6 +461,8 @@ accounts:
 SCC_TIMEOUT=10s scc ls minio:/          # 内网低延迟环境
 SCC_TIMEOUT=0 scc get -r minio:/ ./out  # 经高延迟网关访问，不限时
 ```
+
+服务端复制（`cp` 两端都是 S3）和 `rm` 的批量删除，要等服务端把整个操作做完才拿到应答。几十 GB 的 `CopyObject` 或上千个对象的删除可能超过 60s，这时把 `SCC_TIMEOUT` 调大即可，例如 `SCC_TIMEOUT=10m scc cp minio://a/big.bin minio://b/big.bin`。否则命令会以超时结束，而服务端可能已经把操作做完了。
 
 `scc web` 使用同一套设置。
 

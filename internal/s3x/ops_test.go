@@ -2,12 +2,14 @@ package s3x
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	"github.com/akisaya/scc/internal/config"
 )
@@ -118,5 +120,23 @@ func TestListKeepsObjectEqualToPrefix(t *testing.T) {
 		if len(got.Objects) != tc.wantLen {
 			t.Errorf("prefix %q, key %q: got %d objects, want %d", tc.prefix, tc.key, len(got.Objects), tc.wantLen)
 		}
+	}
+}
+
+// Listing.Objects goes out as JSON from the Web API, so its field names are a
+// contract that client scripts read; Go's default capitalisation is not.
+func TestObjectJSONUsesSnakeCase(t *testing.T) {
+	b, err := json.Marshal(Object{
+		Key:          "docs/a.txt",
+		Size:         7,
+		LastModified: time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC),
+		ETag:         "abc",
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const want = `{"key":"docs/a.txt","size":7,"last_modified":"2026-01-02T03:04:05Z","etag":"abc"}`
+	if string(b) != want {
+		t.Fatalf("got  %s\nwant %s", b, want)
 	}
 }

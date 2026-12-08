@@ -16,11 +16,13 @@ import (
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 )
 
+// Object is one listed key. The JSON names are part of the Web API, so they
+// stay snake_case like every other response rather than following Go's default.
 type Object struct {
-	Key          string
-	Size         int64
-	LastModified time.Time
-	ETag         string
+	Key          string    `json:"key"`
+	Size         int64     `json:"size"`
+	LastModified time.Time `json:"last_modified"`
+	ETag         string    `json:"etag"`
 }
 
 // Listing holds one directory level unless Recursive was requested.

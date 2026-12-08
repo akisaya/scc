@@ -38,9 +38,9 @@ export function sortObjs() {
   if (!col) return objs;
   objs.sort((a, b) => {
     let r = 0;
-    if (col === "size") r = a.Size - b.Size;
-    else if (col === "date") r = new Date(a.LastModified) - new Date(b.LastModified);
-    if (r === 0) r = byKey(a.Key, b.Key);
+    if (col === "size") r = a.size - b.size;
+    else if (col === "date") r = new Date(a.last_modified) - new Date(b.last_modified);
+    if (r === 0) r = byKey(a.key, b.key);
     return r * dir;
   });
   return objs;

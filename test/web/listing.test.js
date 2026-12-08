@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { state } from "../../internal/web/static/js/state.js";
 import { displayName, matches, sortDirs, sortObjs } from "../../internal/web/static/js/listing.js";
 
-const obj = (Key, Size, LastModified) => ({ Key, Size, LastModified });
+const obj = (key, size, last_modified) => ({ key, size, last_modified });
 
 beforeEach(() => {
   Object.assign(state, {
@@ -19,7 +19,7 @@ beforeEach(() => {
   });
 });
 
-const keys = () => sortObjs().map((o) => o.Key);
+const keys = () => sortObjs().map((o) => o.key);
 
 test("names are shown relative to the directory part of the prefix", () => {
   assert.equal(displayName("d/a.txt"), "a.txt");

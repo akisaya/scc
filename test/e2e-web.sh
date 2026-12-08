@@ -60,9 +60,9 @@ check "create bucket" "204" "$(post_json "$BASE/api/b/local/buckets" "$T/bucket.
 check "buckets listed" "1" "$(curl -s "$BASE/api/b/local/buckets" | grep -c "\"$B\"")"
 
 check "upload" "204" "$(printf 'hello web' | code -X PUT --data-binary @- -H 'Content-Type: text/plain' "$BASE/api/b/local/raw/$B/docs/hello.txt")"
-check "list shows object" "1" "$(curl -s "$BASE/api/b/local/objects/$B?prefix=docs/" | grep -c '"Key":"docs/hello.txt"')"
-check "prefix equal to a key returns it" "1" "$(curl -s "$BASE/api/b/local/objects/$B?prefix=docs/hello.txt" | grep -c '"Key":"docs/hello.txt"')"
-check "partial key prefix matches" "1" "$(curl -s "$BASE/api/b/local/objects/$B?prefix=docs/hell" | grep -c '"Key":"docs/hello.txt"')"
+check "list shows object" "1" "$(curl -s "$BASE/api/b/local/objects/$B?prefix=docs/" | grep -c '"key":"docs/hello.txt"')"
+check "prefix equal to a key returns it" "1" "$(curl -s "$BASE/api/b/local/objects/$B?prefix=docs/hello.txt" | grep -c '"key":"docs/hello.txt"')"
+check "partial key prefix matches" "1" "$(curl -s "$BASE/api/b/local/objects/$B?prefix=docs/hell" | grep -c '"key":"docs/hello.txt"')"
 
 # stat answers "which of these keys already exist", used before an overwrite
 printf '{"bucket":"%s","keys":["docs/hello.txt","docs/nope.txt"]}' "$B" > "$T/stat.json"
@@ -77,10 +77,10 @@ for n in 1 2 3; do
   curl -s -o /dev/null -X PUT --data-binary "p$n" "$BASE/api/b/local/raw/$B/pag/$n.txt"
 done
 p1=$(curl -s "$BASE/api/b/local/objects/$B?prefix=pag/&limit=2")
-check "page size is honoured" "2" "$(printf '%s' "$p1" | grep -o '"Key"' | wc -l | tr -d ' ')"
+check "page size is honoured" "2" "$(printf '%s' "$p1" | grep -o '"key":"' | wc -l | tr -d ' ')"
 cur=$(printf '%s' "$p1" | python3 -c 'import json,sys; print(json.load(sys.stdin)["next_cursor"])')
 check "page 1 returns a cursor" "yes" "$([ -n "$cur" ] && echo yes || echo no)"
-check "page 2 returns the rest" "1" "$(curl -s "$BASE/api/b/local/objects/$B?prefix=pag/&limit=2&cursor=$cur" | grep -o '"Key"' | wc -l | tr -d ' ')"
+check "page 2 returns the rest" "1" "$(curl -s "$BASE/api/b/local/objects/$B?prefix=pag/&limit=2&cursor=$cur" | grep -o '"key":"' | wc -l | tr -d ' ')"
 check "last page has no cursor" "1" "$(curl -s "$BASE/api/b/local/objects/$B?prefix=pag/&limit=2&cursor=$cur" | grep -c '"next_cursor":""')"
 check "preview body" "hello web" "$(curl -s "$BASE/api/b/local/raw/$B/docs/hello.txt")"
 check "preview content-type" "text/plain" "$(curl -s -o /dev/null -w '%{content_type}' "$BASE/api/b/local/raw/$B/docs/hello.txt" | cut -d';' -f1)"
@@ -102,7 +102,7 @@ check "renamed readable" "hello web" "$(curl -s "$BASE/api/b/local/raw/$B/docs/r
 
 check "delete object" "204" "$(code -X DELETE "$BASE/api/b/local/raw/$B/docs/renamed.txt")"
 check "delete prefix" "204" "$(code -X DELETE "$BASE/api/b/local/raw/$B/docs/?recursive=1")"
-check "prefix gone" "0" "$(curl -s "$BASE/api/b/local/objects/$B?prefix=docs/" | grep -c '"Key"')"
+check "prefix gone" "0" "$(curl -s "$BASE/api/b/local/objects/$B?prefix=docs/" | grep -c '"key":"')"
 
 check "non-empty bucket is 409" "409" "$(code -X DELETE "$BASE/api/b/local/buckets/$B")"
 code -X DELETE "$BASE/api/b/local/raw/$B/sub/?recursive=1" >/dev/null

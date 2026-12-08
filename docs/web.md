@@ -44,15 +44,17 @@
 | 方法 | 路径 | 用途 |
 | --- | --- | --- |
 | `GET` | `/api/accounts` | 账号列表（不含 secret） |
-| `POST` | `/api/accounts` | 添加或更新（`replace: true` 表示覆盖） |
+| `POST` | `/api/accounts` | 添加或更新（`replace: true` 表示覆盖；同名账号已存在且未带该字段时返回 `409`） |
 | `GET` | `/api/b/{acct}/buckets` | 列桶 |
 | `POST` | `/api/b/{acct}/buckets` | 创建桶（`{"name": "..."}`） |
 | `DELETE` | `/api/b/{acct}/buckets/{bucket}` | 删除空桶 |
-| `GET` | `/api/b/{acct}/objects/{bucket}?prefix=&cursor=&limit=` | 列一层或列前缀，一页一条游标（`next_cursor`） |
+| `GET` | `/api/b/{acct}/objects/{bucket}?prefix=&cursor=&limit=&recursive=1` | 列一层或列前缀；`limit` 默认 200、上限 1000，`recursive=1` 展开所有层级，一页返回一个游标（`next_cursor`） |
 | `GET` | `/api/b/{acct}/raw/{bucket}/{key}` | 流式读取对象（支持 `Range`、`?download=1`） |
-| `PUT` | `/api/b/{acct}/raw/{bucket}/{key}` | 上传 |
+| `PUT` | `/api/b/{acct}/raw/{bucket}/{key}` | 上传；未带 `Content-Type`（或只给了 `application/octet-stream`）时按 key 的扩展名推断 |
 | `DELETE` | `/api/b/{acct}/raw/{bucket}/{key}` | 删除（`?recursive=1` 删前缀） |
-| `POST` | `/api/b/{acct}/copy` | 服务端拷贝 `{from_bucket, from_key, to_bucket, to_key}` |
+| `POST` | `/api/b/{acct}/copy` | 服务端拷贝 `{from_bucket, from_key, to_bucket, to_key}`；省略 `to_bucket` 时与 `from_bucket` 相同 |
 | `POST` | `/api/b/{acct}/stat` | 批量判断 key 是否存在：`{bucket, keys}` → `{existing}`（最多 200 个） |
 
 POST 请求必须携带 `Content-Type: application/json`，这同时可阻止跨站表单提交。
+
+列表接口返回 `{prefix, prefixes, objects, truncated, next_cursor}`：`prefixes` 是下一级目录，`objects` 是当前层的对象，最后一页的 `next_cursor` 为空。`objects` 的每一项是 `{key, size, last_modified, etag}`，`size` 为字节数，`last_modified` 是 RFC 3339 时间。所有响应字段都是 snake_case。

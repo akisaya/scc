@@ -6,14 +6,17 @@
 
 ```
 main.go                  入口，错误输出
+install.sh               安装脚本（POSIX sh，随 Release 一起发布）
 internal/cli/            命令解析与路径解析（默认桶逻辑在这里）
 internal/config/         YAML 读写、校验、密钥环境变量替换
 internal/s3x/            AWS SDK 客户端、列目录/读写/拷贝/删除、错误提示
 internal/web/            HTTP API、请求日志、内嵌界面
 internal/web/static/     index.html、style.css、theme.js；js/ 下是界面的 ES 模块，入口 main.js（无构建步骤）
+docs/                    README 引用的说明与截图
+test/                    针对真实 endpoint 的端到端脚本；test/mock/ 是本地 mock 与演示数据
 test/web/                不碰 DOM 的前端模块的单测（node --test）
 scripts/                 release-notes.sh：把 CHANGELOG 段落转成 Release 正文
-test/                    针对真实 endpoint 的端到端脚本；test/mock/ 是本地 mock 与演示数据
+.github/workflows/       ci.yml（测试与端到端）、release.yml（打 tag 时构建并发布）
 ```
 
 ## 测试
@@ -40,11 +43,11 @@ export SCC_CONFIG=$PWD/test/mock/.work/config.yaml # 演示专用配置，不碰
 scc ls mock:/ && scc web
 ```
 
-演示数据覆盖图片 / 视频 / 音频 / PDF / 文本 / 无预览类型的预览分支、250 个对象的分页、深层目录、中文与特殊字符 key，以及用于 Range 测试的大文件。`--reset` 丢弃后重灌，`--server-only` 只起服务。
+演示数据覆盖图片 / 视频 / 音频 / PDF / 文本 / 无预览类型的预览分支、250 个对象的分页、深层目录、中文与特殊字符 key，以及用于 Range 测试的大文件。`HOST` / `PORT` 环境变量可换监听地址（如 `PORT=9000`）；`--reset` 丢弃后重灌，但它要求先把正在运行的 moto 停掉（脚本会直接拒绝），`--server-only` 只起服务。演示数据在内存里，moto 进程重启即消失，重灌只需再跑一次脚本。
 
 ## CI 与发布
 
-CI 会运行 `gofmt`、`go vet`、`go test -race`、前端模块的语法检查与单测，以及针对 S3 mock（`moto`）的两套端到端脚本。推送 `v0.1.0` 等 tag 时会构建 macOS / Linux / Windows 二进制并附加到 GitHub Release，同时使用 `CHANGELOG.md` 中对应段落作为发布说明。
+CI 会运行 `gofmt`、`go vet`、`go test -race`、`install.sh` 的 POSIX sh 语法检查、前端模块的语法检查与单测，以及针对 S3 mock（`moto`）的两套端到端脚本。推送 `v0.1.0` 等 tag 时会构建 macOS / Linux / Windows 二进制并附加到 GitHub Release，同时使用 `CHANGELOG.md` 中对应段落作为发布说明。
 
 ## S3 兼容性
 

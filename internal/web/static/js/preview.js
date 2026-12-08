@@ -59,7 +59,7 @@ export function preview(key, stepping) {
   body.scrollTop = 0;
   $("#mtitle").textContent = key;
   $("#mmeta").textContent = obj
-    ? `${fmtSize(obj.Size)} · ${fmtFull(obj.LastModified)}`
+    ? `${fmtSize(obj.size)} · ${fmtFull(obj.last_modified)}`
     : "";
   $("#mdownload").href = rawUrl(key, true);
   $("#mopen").href = rawUrl(key);
@@ -95,7 +95,7 @@ export function preview(key, stepping) {
     // Only the head is fetched: a 2 GB log used to download in full just to show
     // its first 200 KB. No Range when the object is small or its size unknown,
     // since S3 answers a Range on an empty object with InvalidRange.
-    const big = obj && obj.Size > TEXT_PREVIEW_BYTES;
+    const big = obj && obj.size > TEXT_PREVIEW_BYTES;
     const opts = big ? { headers: { Range: `bytes=0-${TEXT_PREVIEW_BYTES - 1}` } } : {};
     fetch(rawUrl(key), opts)
       .then((r) => {
@@ -146,7 +146,7 @@ function noPreview(key, obj) {
   box.append(icon(ICON.file));
   box.append(el("strong", null, "这个类型无法在浏览器里预览"));
   const bits = [base(key)];
-  if (obj) bits.push(fmtSize(obj.Size));
+  if (obj) bits.push(fmtSize(obj.size));
   box.append(el("div", "meta", bits.join(" · ")));
   // the header's icon buttons have no text, so the card names the two ways out
   const dl = el("a", "btn btn-primary");

@@ -104,13 +104,13 @@ export function render() {
   $(".table-wrap").classList.remove("busy");
 
   const dirs = sortDirs().filter((p) => matches(displayName(p)));
-  const objs = sortObjs().filter((o) => matches(displayName(o.Key)));
-  state.objectKeys = new Set(state.objects.map((o) => o.Key));
-  state.objectByKey = new Map(state.objects.map((o) => [o.Key, o]));
+  const objs = sortObjs().filter((o) => matches(displayName(o.key)));
+  state.objectKeys = new Set(state.objects.map((o) => o.key));
+  state.objectByKey = new Map(state.objects.map((o) => [o.key, o]));
 
   const total = state.prefixes.length + state.objects.length;
   const shown = dirs.length + objs.length;
-  state.visible = [...dirs, ...objs.map((o) => o.Key)];
+  state.visible = [...dirs, ...objs.map((o) => o.key)];
   $("#empty").hidden = shown > 0;
   $("#empty").textContent = state.filter
     ? `没有匹配项（只在已加载的 ${total} 项里查找）`
@@ -141,31 +141,31 @@ export function render() {
   }
 
   for (const o of objs) {
-    const name = displayName(o.Key);
+    const name = displayName(o.key);
     const tr = el("tr");
-    tr.dataset.key = o.Key;
-    if (state.selected.has(o.Key)) tr.className = "sel";
-    tr.append(checkCell(o.Key, tr));
+    tr.dataset.key = o.key;
+    if (state.selected.has(o.key)) tr.className = "sel";
+    tr.append(checkCell(o.key, tr));
     const th = el("th", "name");
     th.scope = "row";
     const open = el("button", "name-link");
     open.type = "button";
-    open.title = o.Key;
+    open.title = o.key;
     open.append(icon(ICON.file), el("span", "label", name));
-    open.onclick = () => preview(o.Key);
+    open.onclick = () => preview(o.key);
     // Narrow screens fold the size and date columns away; this second line is
     // what keeps them reachable there (display:none above 860px).
-    th.append(open, el("span", "row-meta", `${fmtSize(o.Size)} · ${fmtTime(o.LastModified)}`));
-    const date = el("td", "date", fmtTime(o.LastModified));
-    date.title = fmtFull(o.LastModified);
+    th.append(open, el("span", "row-meta", `${fmtSize(o.size)} · ${fmtTime(o.last_modified)}`));
+    const date = el("td", "date", fmtTime(o.last_modified));
+    date.title = fmtFull(o.last_modified);
     const act = el("td", "act");
     act.append(
-      actionBtn(ICON.download, "下载", () => { location.href = rawUrl(o.Key, true); }),
-      actionBtn(ICON.copy, "复制路径", () => copyUri(o.Key)),
-      actionBtn(ICON.rename, "重命名", () => rename(o.Key)),
-      actionBtn(ICON.trash, "删除", () => del(o.Key, false), true)
+      actionBtn(ICON.download, "下载", () => { location.href = rawUrl(o.key, true); }),
+      actionBtn(ICON.copy, "复制路径", () => copyUri(o.key)),
+      actionBtn(ICON.rename, "重命名", () => rename(o.key)),
+      actionBtn(ICON.trash, "删除", () => del(o.key, false), true)
     );
-    tr.append(th, el("td", "num", fmtSize(o.Size)), date, act);
+    tr.append(th, el("td", "num", fmtSize(o.size)), date, act);
     rows.append(tr);
   }
 

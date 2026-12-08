@@ -6,6 +6,15 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The Web API returns each listed object as `key`, `size`, `last_modified` and
+  `etag` instead of the Go field names `Key`, `Size`, `LastModified` and
+  `ETag`. Every other response was already snake_case; the object listing was
+  the one place where a struct's Go names leaked into the JSON. Scripts that
+  read `objects[].Key` need to switch to `key`; the bundled UI was updated
+  together with it.
+
 ## [0.11.0] - 2026-12-08
 
 ### Changed

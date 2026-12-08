@@ -28,12 +28,14 @@ curl -fsSL https://raw.githubusercontent.com/akisaya/scc/main/install.sh | sh
 ```
 
 脚本会自动识别平台、下载对应版本的预编译包、校验 `checksums.txt` 中的 SHA-256 并安装到 `PATH`
-（优先选 `~/.local/bin`、`/usr/local/bin` 中已在 `PATH` 上且可写的那个，否则装到 `~/.local/bin`）。常用选项：
+（优先选 `~/.local/bin`、`/usr/local/bin` 中已在 `PATH` 上且可写的那个；两者都不合适时用可写的 `/usr/local/bin`，否则 `~/.local/bin`）。常用选项：
 
 ```bash
 curl -fsSL .../install.sh | sh -s -- --version v0.9.0   # 固定版本
 curl -fsSL .../install.sh | sh -s -- --dir ~/bin        # 指定安装目录
 ```
+
+`SCC_VERSION`、`SCC_INSTALL_DIR` 两个环境变量等价于上面两个选项。校验取不到 `checksums.txt` 时（例如内网代理拦截）脚本会直接失败，此时可用 `--no-verify` 显式跳过，不要默认带上它。
 
 macOS amd64、Linux arm64 等没有预编译包的平台，脚本会在检测到 Go 1.24+ 时自动从源码构建。
 
@@ -97,15 +99,15 @@ scc <command> [args]
 | `accounts list` / `accounts rm <name>` | 列出账号 / 删除账号 |
 | `use <acct>://bucket` | 把 `bucket` 设为该账号的默认桶（使用 `<acct>:` 清除） |
 | `buckets <acct>` | 列桶，不受默认桶影响 |
-| `ls [-p] [-r] <acct>:[/path]` / `<acct>://bucket[/path]` | 列桶、文件或目录；`-p` 按原始前缀匹配，`-r` 展开所有层级 |
+| `ls [-p] [-r] [-n N] <acct>:[/path]` / `<acct>://bucket[/path]` | 列桶、文件或目录；`-p` 按原始前缀匹配，`-r` 展开所有层级，`-n` 限制条数（终端默认 100，`0` 为全部） |
 | `cat <acct>:/key` / `<acct>://bucket/key` | 把对象写到标准输出 |
 | `cp [-p] [-r] [--skip-existing] <src> <dst>` | 本地与 S3 互拷，或 S3 之间拷贝；可跳过已有目标 |
 | `get [-p] [-r] [--skip-existing] <src> [dst]` | 下载到本地，省略目标时保存到当前目录；可跳过已有文件 |
 | `put [-r] [--skip-existing] <src> <dst>` | 上传本地文件或目录内容到 S3；可跳过已有对象 |
-| `rm [-p] [-r] [--dry-run] <S3-path>` | 删除文件或目录；`-p` 按原始前缀匹配，`--dry-run` 预览 |
+| `rm [-p] [-r] [--dry-run] [--log FILE] <S3-path>` | 删除文件或目录；`-p` 按原始前缀匹配，`--dry-run` 预览，`--log` 写出逐条结果 |
 | `mb` / `rb <acct>://bucket` | 创建桶 / 删除空桶（必须写桶名） |
 | `web [-addr host:port]` | 启动网页界面 |
-| `version` | 打印版本号（由发布构建注入） |
+| `version` / `-v` | 打印版本号（由发布构建注入） |
 | `help [command]` / `<command> --help` | 显示用法、参数和示例 |
 
 ```bash
@@ -132,7 +134,7 @@ scc help get                          # 查看命令帮助
 > [!WARNING]
 > `rm -p -r` 会操作所有同前缀对象，执行前可用 `--dry-run` 查看准确范围。`rm -r docs` 则只删除 `docs/`，不会匹配到 `docs-old/`。
 
-下载完成后才替换本地目标文件，传输失败保留原文件并清理临时文件。`get`、`cp` 在终端中显示进度、大小和速度，结束时在 stderr 汇报文件数、总大小及跳过数量；通过管道或重定向输出时关闭动态进度。
+下载完成后才替换本地目标文件，传输失败保留原文件并清理临时文件。`get`、`cp` 在终端中显示进度、大小和速度，结束时在 stderr 汇报文件数、总大小及跳过数量；stdout 或 stderr 接了管道、重定向到文件时关闭动态进度。
 
 完整示例、各命令的 prefix 语义、目录与完整 key 的区别、数量统计、`cp -r` 的复制语义与终端输出截断规则见 [命令行说明](docs/cli.md)。
 
@@ -153,7 +155,7 @@ accounts:
       default_bucket: data
 ```
 
-配置文件按以下顺序取第一个存在的：`$SCC_CONFIG` → `$XDG_CONFIG_HOME/scc/config.yaml` → `~/.config/scc/config.yaml`。`scc accounts list` 会输出当前实际使用的路径。字段含义与 `env:` 语法见 [配置说明](docs/cli.md#配置)。
+配置文件路径按顺序确定：`$SCC_CONFIG` → `$XDG_CONFIG_HOME/scc/config.yaml` → `~/.config/scc/config.yaml`，前一项一旦设置就不再往后找（文件尚未创建时同样如此，首次保存会写入该路径）。`scc accounts list` 会输出当前实际使用的路径。请求超时可用 `SCC_TIMEOUT` 调整（默认 60s，`0` 不限时）。字段含义、`env:` 语法与超时细节见 [配置说明](docs/cli.md#配置)。
 
 ## 网页界面
 
@@ -177,7 +179,7 @@ accounts:
 
 | 文档 | 内容 |
 | --- | --- |
-| [命令行说明](docs/cli.md) | 路径语义、全部命令与示例、配置字段、`env:` 语法 |
+| [命令行说明](docs/cli.md) | 路径语义、全部命令与示例、配置字段、`env:` 语法、超时 |
 | [网页界面说明](docs/web.md) | 界面交互细节、安全提示、Web API |
 | [开发说明](docs/development.md) | 目录结构、单元与端到端测试、mock 环境、CI、S3 兼容性、已知限制 |
 
