@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.12.1] - 2026-12-09
+
 ### Fixed
 
 - A flag that takes a value but is the last argument (`scc accounts add x
