@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-09
+
 ### Added
 
 - `scc mv` moves files between local storage and S3, or inside one account.
