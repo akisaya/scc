@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-09
+
 ### Changed
 
 - The `accounts` command is now `account`, singular like every other command
