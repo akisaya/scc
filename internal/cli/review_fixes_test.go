@@ -159,7 +159,8 @@ func TestRecursiveCopyOntoItself(t *testing.T) {
 func TestFailedRecursiveTransferNamesTheObject(t *testing.T) {
 	m := newS3Mock(t, []string{"d/a", "d/b", "d/c"}, false)
 	m.shortGet = "d/b"
-	_, _, err := runCLI(t, "get", "-r", "local:/d", t.TempDir())
+	// One at a time, so the file after the failure is never started.
+	_, _, err := runCLI(t, "get", "-r", "-j", "1", "local:/d", t.TempDir())
 	if err == nil || !strings.Contains(err.Error(), "local://b/d/b") || !strings.Contains(err.Error(), "1 more file(s) not attempted") {
 		t.Errorf("get -r error = %v, want it to name d/b and the one file left", err)
 	}

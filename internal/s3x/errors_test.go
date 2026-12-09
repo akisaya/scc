@@ -44,7 +44,7 @@ func TestHint(t *testing.T) {
 		{api("NoSuchBucket"), "no such bucket"},
 		{api("NoSuchKey"), "no object has this key"},
 		{api("InvalidBucketName"), "3-63 characters"},
-		{api("EntityTooLarge"), "multipart"},
+		{api("EntityTooLarge"), "larger than the service accepts"},
 		{fmt.Errorf("deleted 2 object(s) before error: %w", api("AccessDenied")), "not allowed"},
 		{send(&tls.CertificateVerificationError{Err: x509.UnknownAuthorityError{}}), "TLS certificate"},
 		{send(&net.OpError{Op: "dial", Net: "tcp", Err: errors.New("connect: connection refused")}), "cannot reach the endpoint"},

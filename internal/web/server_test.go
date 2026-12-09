@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"os"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -112,6 +113,12 @@ func (f *fakeS3) serve(t *testing.T) func(http.ResponseWriter, *http.Request) {
 				}
 				io.WriteString(w, body)
 			case http.MethodPut:
+				if src := r.Header.Get("X-Amz-Copy-Source"); src != "" {
+					name, _ := url.PathUnescape(strings.TrimPrefix(src, "b/"))
+					f.objects[key] = f.objects[name]
+					io.WriteString(w, `<CopyObjectResult><ETag>"e"</ETag></CopyObjectResult>`)
+					return
+				}
 				b, _ := io.ReadAll(r.Body)
 				f.objects[key] = string(b)
 				f.types[key] = r.Header.Get("Content-Type")
@@ -421,5 +428,41 @@ func TestLoggedURIRedactsOddTokens(t *testing.T) {
 		if got := loggedURI(u); strings.Contains(got, "s3cr") || strings.Contains(got, "secret") || strings.Contains(got, "plain") {
 			t.Errorf("loggedURI(%q) = %q, still shows the token", raw, got)
 		}
+	}
+}
+
+func TestCopyNeedsAnExistingSource(t *testing.T) {
+	f, srv := newFakeS3(t, "a.txt")
+	h := newTestServer(t, srv.URL, "")
+	copyReq := func(from string) *httptest.ResponseRecorder {
+		body := fmt.Sprintf(`{"from_bucket":"b","from_key":%q,"to_key":"c.txt"}`, from)
+		return do(h, "POST", "/api/b/a/copy", strings.NewReader(body), "Content-Type", "application/json")
+	}
+	if w := copyReq("a.txt"); w.Code != http.StatusNoContent || f.objects["c.txt"] != "data" {
+		t.Fatalf("copy = %d %q, object %q", w.Code, w.Body, f.objects["c.txt"])
+	}
+	delete(f.objects, "c.txt")
+	if w := copyReq("missing.txt"); w.Code != http.StatusNotFound {
+		t.Errorf("copy of a missing key = %d %q, want 404", w.Code, w.Body)
+	}
+	if _, ok := f.objects["c.txt"]; ok {
+		t.Error("a missing source still produced a copy")
+	}
+}
+
+// The request body goes straight to S3; it used to be spilled to a temp file.
+func TestUploadIsNotWrittenToDisk(t *testing.T) {
+	f, srv := newFakeS3(t)
+	h := newTestServer(t, srv.URL, "")
+	// A read-only TMPDIR makes any temp file fail the upload.
+	tmp := t.TempDir()
+	if err := os.Chmod(tmp, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.Chmod(tmp, 0o700) })
+	t.Setenv("TMPDIR", tmp)
+	w := do(h, "PUT", "/api/b/a/raw/b/up.txt", io.MultiReader(strings.NewReader("hello")))
+	if w.Code != http.StatusNoContent || f.objects["up.txt"] != "hello" {
+		t.Fatalf("upload = %d %q, object %q", w.Code, w.Body, f.objects["up.txt"])
 	}
 }

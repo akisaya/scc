@@ -6,6 +6,38 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `scc mv` moves files between local storage and S3, or inside one account.
+  Each file is copied as `cp` would, then its source is deleted; folder
+  placeholders move last, and a local move removes the directories it
+  emptied.
+- `scc stat` shows what HEAD reports about an object: size, time, ETag,
+  Content-Type, storage class, version and user metadata.
+- `scc du` totals the size and number of objects under a directory, prefix or
+  bucket, reading the listing page by page; `-d N` adds a line per directory
+  down to N levels.
+- `cp`, `get`, `put` and `mv` take `-j N`, the number of files transferred at
+  once (default 4).
+- Files over 64 MiB are uploaded in parts, four at a time, so files over 5 GiB
+  can be uploaded to AWS at all. A failed or interrupted upload aborts itself,
+  also after Ctrl-C. Objects over 5 GiB are copied in ranges with
+  UploadPartCopy, keeping their headers and metadata; this covers renaming
+  them in the web UI too.
+
+### Changed
+
+- Directory transfers run four files at a time, so their `src -> dst` lines
+  come in the order the files finish; `-j 1` restores one at a time. After a
+  failure no new file starts, the ones in flight finish, and every failure is
+  reported.
+- A copy or move inside one bucket whose destination keys include source keys
+  (`cp -r a a/b` with files already in `a/b/`) is refused: with several files
+  in flight, such a key could be replaced before it was copied.
+- Web uploads go on to S3 as they arrive instead of being written to a
+  temporary file first, so the server needs no disk space for them and the
+  wait after the progress bar fills is short.
+
 ## [0.17.0] - 2026-12-09
 
 ### Security

@@ -4,9 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
-	"os"
 	"sort"
 	"strings"
 	"time"
@@ -206,50 +204,43 @@ func (c *Client) IsDir(ctx context.Context, bucket, key string) (bool, error) {
 // about an overwrite before uploading, where the local listing only covers the
 // pages that have been loaded so far.
 func (c *Client) Stat(ctx context.Context, bucket, key string) (Object, error) {
-	out, err := c.HeadObject(ctx, &s3.HeadObjectInput{Bucket: aws.String(bucket), Key: aws.String(key)})
-	if err != nil {
-		return Object{}, err
-	}
-	return Object{
-		Key:          key,
-		Size:         aws.ToInt64(out.ContentLength),
-		LastModified: aws.ToTime(out.LastModified),
-		ETag:         aws.ToString(out.ETag),
-	}, nil
+	info, err := c.Head(ctx, bucket, key)
+	return info.Object, err
 }
 
-func (c *Client) Put(ctx context.Context, bucket, key string, body io.Reader, size int64, contentType string) error {
-	// shortcut: the SDK must rewind the body to hash it, so non-seekable input
-	// (an HTTP request body) is spilled to a temp file. Upgrade to presigned
-	// streaming or multipart upload if very large web uploads matter.
-	if _, ok := body.(io.ReadSeeker); !ok {
-		f, err := os.CreateTemp("", "scc-upload-*")
-		if err != nil {
-			return err
-		}
-		defer func() { f.Close(); os.Remove(f.Name()) }()
-		n, err := io.Copy(f, body)
-		if err != nil {
-			return err
-		}
-		if _, err := f.Seek(0, io.SeekStart); err != nil {
-			return err
-		}
-		body, size = f, n
+// ObjectInfo is what HEAD tells about an object beyond the listing's fields.
+// Empty strings are headers the service did not send.
+type ObjectInfo struct {
+	Object
+	ContentType        string
+	CacheControl       string
+	ContentEncoding    string
+	ContentDisposition string
+	StorageClass       string
+	VersionID          string
+	Metadata           map[string]string // the x-amz-meta-* headers, without the prefix
+}
+
+func (c *Client) Head(ctx context.Context, bucket, key string) (ObjectInfo, error) {
+	out, err := c.HeadObject(ctx, &s3.HeadObjectInput{Bucket: aws.String(bucket), Key: aws.String(key)})
+	if err != nil {
+		return ObjectInfo{}, err
 	}
-	in := &s3.PutObjectInput{
-		Bucket: aws.String(bucket),
-		Key:    aws.String(key),
-		Body:   body,
-	}
-	if size >= 0 {
-		in.ContentLength = aws.Int64(size)
-	}
-	if contentType != "" {
-		in.ContentType = aws.String(contentType)
-	}
-	_, err := c.PutObject(ctx, in)
-	return err
+	return ObjectInfo{
+		Object: Object{
+			Key:          key,
+			Size:         aws.ToInt64(out.ContentLength),
+			LastModified: aws.ToTime(out.LastModified),
+			ETag:         aws.ToString(out.ETag),
+		},
+		ContentType:        aws.ToString(out.ContentType),
+		CacheControl:       aws.ToString(out.CacheControl),
+		ContentEncoding:    aws.ToString(out.ContentEncoding),
+		ContentDisposition: aws.ToString(out.ContentDisposition),
+		StorageClass:       string(out.StorageClass),
+		VersionID:          aws.ToString(out.VersionId),
+		Metadata:           out.Metadata,
+	}, nil
 }
 
 func (c *Client) Delete(ctx context.Context, bucket, key string) error {
@@ -352,15 +343,6 @@ func (c *Client) DeletePrefix(ctx context.Context, bucket, prefix string) (int, 
 	// DeleteObjects only lists in its response body under a 200 status.
 	res, err := c.DeleteKeys(ctx, bucket, keys)
 	return len(res.Deleted), err
-}
-
-func (c *Client) Copy(ctx context.Context, bucket, key string, src Ref) error {
-	_, err := c.CopyObject(ctx, &s3.CopyObjectInput{
-		Bucket:     aws.String(bucket),
-		Key:        aws.String(key),
-		CopySource: aws.String(escapeCopySource(src.Bucket, src.Key)),
-	})
-	return err
 }
 
 // MkBucket creates a bucket. AWS outside us-east-1 requires the region as the

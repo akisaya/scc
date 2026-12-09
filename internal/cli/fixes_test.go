@@ -407,7 +407,7 @@ func TestProgressLineFitsTheTerminal(t *testing.T) {
 	os.Stderr = devnull
 	defer func() { os.Stderr = old }()
 
-	progress := &transfer{action: "downloaded", total: 1000, interactive: true, width: 60, streaming: true}
+	progress := &transfer{action: "downloaded", total: 1000, interactive: true, width: 60, started: time.Now()}
 	progress.begin("a/very/long/path/to/the/file/that/keeps/going/and-going/q4.pdf", 1<<20)
 	progress.mu.Lock()
 	line := progress.fitLine()

@@ -73,6 +73,10 @@ func responseTimeout() (time.Duration, error) {
 func httpClient(responseHeaderTimeout time.Duration) *http.Client {
 	transport := http.DefaultTransport.(*http.Transport).Clone()
 	transport.ResponseHeaderTimeout = responseHeaderTimeout
+	// Transfers run several files, each in several parts, side by side. The
+	// default keeps only 2 idle connections per host, so the rest would be
+	// closed after every request and opened again for the next.
+	transport.MaxIdleConnsPerHost = 64
 	return &http.Client{Transport: transport}
 }
 

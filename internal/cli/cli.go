@@ -96,14 +96,19 @@ commands:
                                 (-n: entries to print; on a terminal 100 by
                                 default, -n 0 prints everything)
   cat <acct>://bucket/key       write an object to stdout
-  cp [-p] [-r] [--skip-existing] <src> <dst>
+  stat <acct>://bucket/key      show an object's size, type and metadata
+  du [-p] [-d N] <S3-path>      total the size and number of objects
+                                (-d N: also each directory N levels down)
+  cp [-p] [-r] [-j N] [--skip-existing] <src> <dst>
                                 copy between local and S3, or S3 to S3
-                                (-p: raw S3 source prefix; -r: all levels)
-  get [-p] [-r] [--skip-existing] <src> [dst]
+                                (-p: raw S3 source prefix; -r: all levels;
+                                -j: files at once, default 4)
+  get [-p] [-r] [-j N] [--skip-existing] <src> [dst]
                                 download from S3 to a local path (default .)
-                                (-p: raw S3 source prefix; -r: all levels)
-  put [-r] [--skip-existing] <src> <dst>
+  put [-r] [-j N] [--skip-existing] <src> <dst>
                                 upload local files or directory contents to S3
+  mv [-p] [-r] [-j N] <src> <dst>
+                                move: copy like cp, then delete each source
   rm [-p] [-r] [--dry-run] [--log FILE] <S3-path>
                                 delete files or directory contents
                                 (-p: raw prefix; --dry-run: preview only)
@@ -176,8 +181,14 @@ func run(args []string, version string) error {
 		return lbCmd(rest)
 	case "cat":
 		return catCmd(rest)
+	case "stat":
+		return statCmd(rest)
+	case "du":
+		return duCmd(rest)
 	case "cp":
 		return cpCmd(rest)
+	case "mv":
+		return mvCmd(rest)
 	case "get":
 		return getCmd(rest)
 	case "put":

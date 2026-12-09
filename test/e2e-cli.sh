@@ -181,6 +181,42 @@ check "rm single" "0" "$("$BIN" ls "local:/docs/" | grep -c 'copy.txt')"
 "$BIN" rm -r "local:/tree/" >/dev/null || fail=$((fail+1))
 check "rm -r prefix" "0" "$("$BIN" ls "local:/" | grep -c 'tree/')"
 
+# multipart upload, concurrent transfers, mv, stat and du
+head -c 73400320 /dev/urandom > "$T/big.bin" # 70 MiB: five parts of 16 MiB
+"$BIN" put "$T/big.bin" local:/big/ >/dev/null 2>&1 || fail=$((fail+1))
+check "multipart upload keeps every byte" "$(cksum < "$T/big.bin")" "$("$BIN" cat local:/big/big.bin | cksum)"
+check "stat shows the parts in the ETag" "1" "$("$BIN" stat local:/big/big.bin | grep -c 'ETag:.*-5"')"
+check "stat shows the size in bytes" "1" "$("$BIN" stat local:/big/big.bin | grep -c '(73400320 bytes)')"
+"$BIN" cp local:/big/big.bin local:/big/copy.bin >/dev/null 2>&1 || fail=$((fail+1))
+check "server-side copy of a multipart object" "$(cksum < "$T/big.bin")" "$("$BIN" cat local:/big/copy.bin | cksum)"
+check "stat of a directory points at du" "1" "$("$BIN" stat local:/big 2>&1 | grep -c 'scc du')"
+mkdir -p "$T/many/sub"
+for i in $(seq 1 40); do echo "file $i" > "$T/many/f$i.txt"; done
+for i in $(seq 1 10); do echo "deep $i" > "$T/many/sub/g$i.txt"; done
+"$BIN" put -r -j 8 "$T/many" local:/many/ >/dev/null 2>&1 || fail=$((fail+1))
+check "concurrent upload sends every file" "50" "$("$BIN" ls -r -n 0 local:/many/ | wc -l | tr -d ' ')"
+check "du totals a directory" "50" "$("$BIN" du local:/many | awk 'END { print $2 }')"
+check "du -d 1 lists the subdirectory" "10 sub/" "$("$BIN" du -d 1 local:/many | awk '$3 == "sub/" { print $2, $3 }')"
+"$BIN" get -r -j 8 local:/many "$T/many-back" >/dev/null 2>&1 || fail=$((fail+1))
+check "concurrent download gets every file" "50" "$(find "$T/many-back" -type f | wc -l | tr -d ' ')"
+check "concurrent download keeps contents" "deep 7" "$(cat "$T/many-back/sub/g7.txt" 2>/dev/null)"
+"$BIN" put "$T/many/f1.txt" local:/ov/x >/dev/null 2>&1
+"$BIN" put "$T/many/f2.txt" local:/ov/sub/x >/dev/null 2>&1
+check "mv refuses a destination that overlaps the source" "2" "$("$BIN" mv -r local:/ov local:/ov/sub >/dev/null 2>&1; echo $?)"
+check "the refused mv changed nothing" "file 1" "$("$BIN" cat local:/ov/x)"
+"$BIN" rm -r local:/ov/ >/dev/null 2>&1
+"$BIN" mv -r local:/many local:/moved >/dev/null 2>&1 || fail=$((fail+1))
+check "mv inside S3 moves every object" "50" "$("$BIN" ls -r -n 0 local:/moved/ | wc -l | tr -d ' ')"
+check "mv inside S3 empties the source" "1" "$("$BIN" ls local:/many 2>&1 | grep -c 'does not exist')"
+"$BIN" mv -r local:/moved "$T/moved-local" >/dev/null 2>&1 || fail=$((fail+1))
+check "mv to local downloads every file" "50" "$(find "$T/moved-local" -type f | wc -l | tr -d ' ')"
+check "mv to local deletes the objects" "1" "$("$BIN" ls local:/moved 2>&1 | grep -c 'does not exist')"
+"$BIN" mv -r "$T/moved-local" local:/back/ >/dev/null 2>&1 || fail=$((fail+1))
+check "mv from local uploads every file" "50" "$("$BIN" ls -r -n 0 local:/back/ | wc -l | tr -d ' ')"
+check "mv from local removes the source directory" "no" "$([ -e "$T/moved-local" ] && echo yes || echo no)"
+"$BIN" rm -r local:/big/ >/dev/null 2>&1
+"$BIN" rm -r local:/back/ >/dev/null 2>&1
+
 "$BIN" rm -r "local:/docs/" >/dev/null
 "$BIN" rb "local://$B" || fail=$((fail+1))
 check "bucket removed" "0" "$("$BIN" lb local | grep -c "^$B$")"

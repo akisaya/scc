@@ -45,7 +45,7 @@ var codeHints = map[string]string{
 	"InvalidBucketName":                  "bucket names are 3-63 characters of lowercase letters, digits, '.' and '-', and start and end with a letter or digit",
 	"BucketAlreadyExists":                "bucket names are shared by every account on the service and this one is taken; pick another name",
 	"BucketAlreadyOwnedByYou":            "this account already has a bucket with this name",
-	"EntityTooLarge":                     "the object is larger than the service accepts in one upload (5 GiB on AWS); scc does not do multipart uploads",
+	"EntityTooLarge":                     "the object or one of its parts is larger than the service accepts",
 	"IllegalLocationConstraintException": "the bucket is in another region than the account's; check -region",
 }
 
@@ -60,7 +60,7 @@ func Hint(err error) string {
 	var apiErr smithy.APIError
 	if errors.As(err, &apiErr) {
 		if apiErr.ErrorCode() == "InvalidRequest" && strings.Contains(apiErr.ErrorMessage(), "copy source is larger") {
-			return "the service copies at most 5 GiB in one request (AWS); scc does not do multipart copies, so download and upload it elsewhere"
+			return "the service copies less in one request than scc expected (5 GiB on AWS); copy it by downloading and uploading instead"
 		}
 		return codeHints[apiErr.ErrorCode()]
 	}

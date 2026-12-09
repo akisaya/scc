@@ -567,7 +567,8 @@ func handlePut(w http.ResponseWriter, r *http.Request) {
 	if ct == "" || ct == "application/octet-stream" {
 		ct = mime.TypeByExtension(path.Ext(key))
 	}
-	if err := c.Put(r.Context(), r.PathValue("bucket"), key, r.Body, r.ContentLength, ct); err != nil {
+	// The body goes on to S3 in parts as it arrives; nothing is written to disk.
+	if err := c.Put(r.Context(), r.PathValue("bucket"), key, r.Body, r.ContentLength, ct, nil); err != nil {
 		writeErr(w, err)
 		return
 	}
@@ -625,8 +626,18 @@ func handleCopy(w http.ResponseWriter, r *http.Request) {
 	if body.ToBucket == "" {
 		body.ToBucket = body.FromBucket
 	}
+	// Objects over 5 GiB are copied in ranges, so the size is needed first.
+	object, err := c.Lookup(r.Context(), body.FromBucket, body.FromKey)
+	if err == nil && object.Key == "" {
+		http.Error(w, fmt.Sprintf("%s does not exist", body.FromKey), http.StatusNotFound)
+		return
+	}
+	if err != nil {
+		writeErr(w, err)
+		return
+	}
 	src := s3x.Ref{Account: acct, Bucket: body.FromBucket, Key: body.FromKey}
-	if err := c.Copy(r.Context(), body.ToBucket, body.ToKey, src); err != nil {
+	if err := c.Copy(r.Context(), body.ToBucket, body.ToKey, src, object.Size); err != nil {
 		writeErr(w, err)
 		return
 	}

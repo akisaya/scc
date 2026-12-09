@@ -41,8 +41,9 @@ type s3Mock struct {
 	holdDelete      int    // the DeleteObjects request (1-based) that never gets an answer
 	onDeleteHold    func() // called when that request arrives
 	endpoint        string
-	buckets         []string // names returned by ListBuckets
-	pageCap         int      // most entries one listing page returns, like S3's 1000
+	buckets         []string                     // names returned by ListBuckets
+	pageCap         int                          // most entries one listing page returns, like S3's 1000
+	meta            map[string]map[string]string // x-amz-meta-* headers HEAD reports
 }
 
 func newS3Mock(t *testing.T, keys []string, denied bool) *s3Mock {
@@ -192,6 +193,10 @@ func newS3Mock(t *testing.T, keys []string, denied bool) *s3Mock {
 				if body, ok := m.objects[key]; ok {
 					w.Header().Set("Content-Length", strconv.Itoa(len(body)))
 					w.Header().Set("Last-Modified", "Thu, 01 Jan 2026 00:00:00 GMT")
+					w.Header().Set("ETag", `"e"`)
+					for name, value := range m.meta[key] {
+						w.Header().Set("X-Amz-Meta-"+name, value)
+					}
 					return
 				}
 				w.WriteHeader(http.StatusNotFound)
@@ -226,6 +231,16 @@ func newS3Mock(t *testing.T, keys []string, denied bool) *s3Mock {
 				}
 				w.WriteHeader(http.StatusNotFound)
 				fmt.Fprint(w, "<Error><Code>NoSuchKey</Code></Error>")
+				return
+			case http.MethodDelete:
+				if key == m.deleteFailure || m.deleteFailures[key] {
+					w.WriteHeader(http.StatusForbidden)
+					fmt.Fprint(w, "<Error><Code>AccessDenied</Code><Message>denied</Message></Error>")
+					return
+				}
+				m.deletes = append(m.deletes, []string{key})
+				delete(m.objects, key)
+				w.WriteHeader(http.StatusNoContent)
 				return
 			case http.MethodPut:
 				m.writes = append(m.writes, key)

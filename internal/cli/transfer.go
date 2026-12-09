@@ -2,7 +2,6 @@ package cli
 
 import (
 	"fmt"
-	"io"
 	"os"
 	"strings"
 	"sync"
@@ -11,20 +10,32 @@ import (
 	"golang.org/x/term"
 )
 
+// transfer tracks a command's files, several of which may be in flight at
+// once, and draws one progress line for all of them on an interactive stderr.
 type transfer struct {
 	mu                        sync.Mutex
 	action                    string
 	total, completed, skipped int
-	bytes, current, size      int64
-	label                     string
+	totalBytes                int64 // sum of the sizes to transfer
+	bytes                     int64 // bytes of the files that finished
+	active                    []*item
 	started, updated          time.Time
 	interactive               bool
-	streaming                 bool
-	width                     int // terminal columns, 0 when unknown
+	shown                     bool // a progress line is on the screen
+	width                     int  // terminal columns, 0 when unknown
 }
 
-func newTransfer(action string, total int) *transfer {
-	t := &transfer{action: action, total: total, interactive: isTerminal(os.Stdout) && isTerminal(os.Stderr)}
+// item is one file in flight.
+type item struct {
+	t             *transfer
+	label         string
+	size, current int64
+	streaming     bool // bytes are counted as they go; a server-side copy has none
+}
+
+func newTransfer(action string, total int, totalBytes int64) *transfer {
+	t := &transfer{action: action, total: total, totalBytes: totalBytes, started: time.Now(),
+		interactive: isTerminal(os.Stdout) && isTerminal(os.Stderr)}
 	if t.interactive {
 		t.width = terminalWidth(os.Stderr)
 	}
@@ -39,60 +50,98 @@ func terminalWidth(f *os.File) int {
 	return width
 }
 
-func (t *transfer) begin(label string, size int64) {
+// begin starts a file whose bytes are counted with add or Write.
+func (t *transfer) begin(label string, size int64) *item { return t.start(label, size, true) }
+
+// beginCopy starts a server-side copy, which reports no bytes on the way.
+func (t *transfer) beginCopy(label string, size int64) *item { return t.start(label, size, false) }
+
+func (t *transfer) start(label string, size int64, streaming bool) *item {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	t.label, t.size, t.current = label, size, 0
-	t.streaming = true
-	t.started, t.updated = time.Now(), time.Time{}
+	it := &item{t: t, label: label, size: size, streaming: streaming}
+	t.active = append(t.active, it)
+	if !t.shown {
+		t.updated = time.Time{}
+	}
 	t.render()
+	return it
 }
 
-func (t *transfer) beginCopy(label string, size int64) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	t.label, t.size, t.current, t.streaming = label, size, 0, false
-	t.started, t.updated = time.Now(), time.Time{}
-	t.render()
+// add counts n bytes sent or received; a negative n takes bytes back, as when
+// a part is rewound to be sent again.
+func (it *item) add(n int64) {
+	it.t.mu.Lock()
+	defer it.t.mu.Unlock()
+	it.current += n
+	it.t.render()
 }
 
-func (t *transfer) Write(p []byte) (int, error) {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	t.current += int64(len(p))
-	t.render()
+func (it *item) Write(p []byte) (int, error) {
+	it.add(int64(len(p)))
 	return len(p), nil
 }
 
+// end takes it off the progress line. It is safe to call more than once.
+func (t *transfer) end(it *item) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.remove(it)
+}
+
+func (t *transfer) remove(it *item) {
+	for i, a := range t.active {
+		if a == it {
+			t.active = append(t.active[:i], t.active[i+1:]...)
+			return
+		}
+	}
+}
+
 func (t *transfer) render() {
-	if !t.interactive || t.label == "" || time.Since(t.updated) < 150*time.Millisecond {
+	if !t.interactive || len(t.active) == 0 || time.Since(t.updated) < 150*time.Millisecond {
 		return
 	}
 	t.updated = time.Now()
+	t.shown = true
 	fmt.Fprint(os.Stderr, t.fitLine())
 }
 
 const progressPrefix = "\r\033[2K"
 
 // fitLine builds the progress line, shortened to the terminal width. The
-// caller holds t.mu.
+// caller holds t.mu. One file in flight shows its own bytes; several show the
+// command's totals and the name of the oldest.
 func (t *transfer) fitLine() string {
+	first := t.active[0]
 	label := strings.Map(func(r rune) rune {
 		if r < 32 || r == 127 {
 			return '?'
 		}
 		return r
-	}, t.label)
+	}, first.label)
+	number := t.completed + t.skipped + len(t.active)
+	sent := t.bytes
+	for _, a := range t.active {
+		sent += a.current
+	}
+	speed := humanSize(int64(float64(sent)/max(time.Since(t.started).Seconds(), 0.001))) + "/s"
 	format := func(l string) string {
-		if !t.streaming {
-			return fmt.Sprintf(progressPrefix+"%d/%d copying %s (%s)", t.completed+t.skipped+1, t.total, l, humanSize(t.size))
+		if len(t.active) > 1 {
+			done := humanSize(sent)
+			if t.totalBytes > 0 {
+				done += fmt.Sprintf("/%s (%3.0f%%)", humanSize(t.totalBytes), min(100, 100*float64(sent)/float64(t.totalBytes)))
+			}
+			return fmt.Sprintf(progressPrefix+"%d/%d %s %s %s (+%d)", number, t.total, done, speed, l, len(t.active)-1)
+		}
+		if !first.streaming {
+			return fmt.Sprintf(progressPrefix+"%d/%d copying %s (%s)", number, t.total, l, humanSize(first.size))
 		}
 		percent := float64(0)
-		if t.size > 0 {
-			percent = min(100, 100*float64(t.current)/float64(t.size))
+		if first.size > 0 {
+			percent = min(100, 100*float64(first.current)/float64(first.size))
 		}
-		speed := int64(float64(t.current) / max(time.Since(t.started).Seconds(), 0.001))
-		return fmt.Sprintf(progressPrefix+"%d/%d %s: %s/%s (%3.0f%%) %s/s", t.completed+t.skipped+1, t.total, l, humanSize(t.current), humanSize(t.size), percent, humanSize(speed))
+		return fmt.Sprintf(progressPrefix+"%d/%d %s: %s/%s (%3.0f%%) %s", number, t.total, l, humanSize(first.current), humanSize(first.size), percent, speed)
 	}
 	line := format(label)
 	// A line wider than the terminal wraps, and the "\r" that clears it cannot
@@ -154,28 +203,42 @@ func trimToWidth(s string, max int) string {
 	return "…" + string(runes[i:])
 }
 
+// clear erases the progress line so other output starts on a clean line. The
+// caller holds t.mu; the next update draws the line again.
 func (t *transfer) clear() {
-	if t.interactive && t.label != "" {
-		fmt.Fprint(os.Stderr, "\r\033[2K")
+	if t.shown {
+		fmt.Fprint(os.Stderr, progressPrefix)
+		t.shown = false
+		t.updated = time.Time{}
 	}
-	t.label = ""
 }
 
-func (t *transfer) success(src, dst string, size int64) {
+// success records a finished file; it may be nil for a file that never began.
+func (t *transfer) success(it *item, src, dst string, size int64) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	t.remove(it)
 	t.clear()
 	t.completed++
 	t.bytes += size
 	fmt.Printf("%s -> %s\n", src, dst)
 }
 
-func (t *transfer) skip(dst string) {
+func (t *transfer) skip(it *item, dst string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	t.remove(it)
 	t.clear()
 	t.skipped++
 	fmt.Fprintf(os.Stderr, "skipped %s (already exists)\n", dst)
+}
+
+// warn prints a line to stderr without leaving the progress line under it.
+func (t *transfer) warn(format string, a ...any) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	t.clear()
+	fmt.Fprintf(os.Stderr, format, a...)
 }
 
 // finish prints the summary. A command that failed before anything was
@@ -184,35 +247,10 @@ func (t *transfer) skip(dst string) {
 func (t *transfer) finish(err error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
+	t.active = nil
 	t.clear()
 	if err != nil && t.completed == 0 && t.skipped == 0 {
 		return
 	}
 	fmt.Fprintf(os.Stderr, "%s %d file(s), %s; skipped %d\n", t.action, t.completed, humanSize(t.bytes), t.skipped)
-}
-
-type progressSeeker struct {
-	io.ReadSeeker
-	progress *transfer
-}
-
-func (r *progressSeeker) Read(p []byte) (int, error) {
-	n, err := r.ReadSeeker.Read(p)
-	r.progress.Write(p[:n])
-	return n, err
-}
-
-func (r *progressSeeker) Seek(offset int64, whence int) (int64, error) {
-	position, err := r.ReadSeeker.Seek(offset, whence)
-	if err == nil {
-		r.progress.mu.Lock()
-		r.progress.current = position
-		if position == 0 {
-			// Over plain http the SDK reads the file once to sign it, then
-			// rewinds and sends it; the speed counts from the rewind.
-			r.progress.started = time.Now()
-		}
-		r.progress.mu.Unlock()
-	}
-	return position, err
 }

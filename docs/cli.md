@@ -119,9 +119,12 @@ scc <command> [args]
 | `account use <acct> <bucket>` / `account use <acct> --clear` | 设置 / 清除默认桶（也可写 `<acct>://bucket` / `<acct>:`） |
 | `ls [-p] [-r] [-n N] <acct>:[/path]` / `<acct>://bucket[/path]` | 列文件或目录；`-p` 按原始 prefix 匹配，`-r` 展开所有层级，`-n` 限制条数 |
 | `cat <acct>:/key` / `<acct>://bucket/key` | 把一个对象写到标准输出 |
-| `cp [-p] [-r] [--skip-existing] <src> <dst>` | 本地与 S3 互拷，或 S3 之间拷贝；可跳过已有目标 |
-| `get [-p] [-r] [--skip-existing] <src> [dst]` | 下载到本地；省略目标时使用当前目录 |
-| `put [-r] [--skip-existing] <src> <dst>` | 上传本地文件或目录内容到 S3 |
+| `stat <acct>:/key` | 显示一个对象的大小、修改时间、ETag、类型和元数据 |
+| `du [-p] [-d N] <S3-path>` | 统计目录、前缀或整个桶的总大小和对象数；`-d N` 再列出 N 层以内各目录 |
+| `cp [-p] [-r] [-j N] [--skip-existing] <src> <dst>` | 本地与 S3 互拷，或 S3 之间拷贝；可跳过已有目标 |
+| `get [-p] [-r] [-j N] [--skip-existing] <src> [dst]` | 下载到本地；省略目标时使用当前目录 |
+| `put [-r] [-j N] [--skip-existing] <src> <dst>` | 上传本地文件或目录内容到 S3 |
+| `mv [-p] [-r] [-j N] <src> <dst>` | 移动：像 `cp` 一样复制，每个文件复制成功后删除源 |
 | `rm [-p] [-r] [--dry-run] [--log FILE] <S3-path>` | 删除文件或目录；可按前缀匹配、预览、写完整清单 |
 | `lb <acct>` | 列出账号下的桶，不受默认桶影响 |
 | `mb` / `rb <acct>://bucket` | 创建桶 / 删除空桶 |
@@ -240,6 +243,8 @@ scc ls -n 20 minio:/reports
 
 ### 统计数量
 
+`scc du` 直接给出总大小和对象数，见 [`du`](#du统计大小)。下面是只用 `ls` 和 `awk` 的做法。
+
 S3 没有传统目录，对象数量通常就是文件数量。递归统计指定目录下的全部对象：
 
 ```bash
@@ -286,7 +291,7 @@ scc cp -r minio:/reports/2025/ ./downloads/reports-2025
 scc cp minio:/a.txt minio://data/b.txt
 ```
 
-普通 `cp` 只操作一个精确对象或本地文件，给目录源需要加 `-r`。完整文件源带 `-r` 时仍只复制该文件。目标为 S3 路径且 key 为空或以 `/` 结尾时，会把源文件 basename 拼到目标路径；本地目标是已有目录或以路径分隔符结尾时也一样。例如 `scc cp minio:/reports/q4.pdf ./downloads/` 会写成 `downloads/q4.pdf`。S3 目标没写结尾 `/`、但这个名字已经是一个目录（下面有对象）时，文件同样放进目录，和本地 `cp` 一样：`scc put q4.pdf minio:/reports` 写成 `reports/q4.pdf`，而不是新建一个与目录同名、会把目录在 `ls` 里挡住的对象 `reports`。同名对象已经存在时仍覆盖该对象（与 `ls`、`get`、`rm` 中文件优先的规则一致）；目标名字还不存在时按原样作为 key。源和目标是同一个对象时直接报错，`cp -r` 把目录复制到它自己也一样。
+普通 `cp` 只操作一个精确对象或本地文件，给目录源需要加 `-r`。完整文件源带 `-r` 时仍只复制该文件。目标为 S3 路径且 key 为空或以 `/` 结尾时，会把源文件 basename 拼到目标路径；本地目标是已有目录或以路径分隔符结尾时也一样。例如 `scc cp minio:/reports/q4.pdf ./downloads/` 会写成 `downloads/q4.pdf`。S3 目标没写结尾 `/`、但这个名字已经是一个目录（下面有对象）时，文件同样放进目录，和本地 `cp` 一样：`scc put q4.pdf minio:/reports` 写成 `reports/q4.pdf`，而不是新建一个与目录同名、会把目录在 `ls` 里挡住的对象 `reports`。同名对象已经存在时仍覆盖该对象（与 `ls`、`get`、`rm` 中文件优先的规则一致）；目标名字还不存在时按原样作为 key。源和目标是同一个对象时直接报错，`cp -r` 把目录复制到它自己也一样。同一个桶里，如果目标 key 恰好也是源里的某个 key（比如 `cp -r a a/b` 而 `a/b/` 下已经有文件），也会直接报错：多个文件同时复制，那个 key 可能在被复制走之前就被覆盖了。
 
 以 S3 为源时，`cp` 和 `ls` 使用同样的文件、目录识别规则。`cp -r` 自动给目录源补 `/`，不会匹配到同前缀的其他目录：
 
@@ -316,6 +321,8 @@ scc cp -p -r minio:/reports/cac minio:/backup/
 
 S3 可以同时存在同名文件与目录，本地文件系统不能。prefix 下载遇到 `abc.txt` 与 `abc.txt/child.txt` 这样的路径冲突时，会在下载前报错。
 
+超过 5 GiB 的对象无法用一次 CopyObject 复制，`cp` 会先 HEAD 源对象，再按 512 MiB 一段用 UploadPartCopy 分段复制，Content-Type、Cache-Control 等头和用户元数据会带过去，对象标签不会。
+
 跨账号复制不受支持，需要先下载再上传。
 
 ### `get`：下载到本地
@@ -344,17 +351,23 @@ scc put -r --skip-existing ./assets minio:/backup/
 
 `put` 复用 `cp` 的本地到 S3 上传逻辑，源必须是本地路径，目标必须是 S3 路径。目录源需要 `-r`，递归上传复制目录内容；单文件源带 `-r` 时仍只上传该文件。目标 key 为空或以 `/` 结尾时保留源文件名，目标是已有目录时放进该目录（规则同 `cp`）。支持 `--skip-existing`、进度、传输摘要，以及 `put --help` 和 `scc help put`。选项可以写在路径前后。
 
+超过 64 MiB 的文件分片上传：每片 16 MiB（文件很大时自动加大，保证不超过 10000 片），一个文件同时传 4 片。上传失败或被 Ctrl-C 中断时，会发 `AbortMultipartUpload` 清掉已传的分片；清理也失败时，错误信息里会给出 upload ID，这些分片会一直占用存储，直到被手动中止或被桶的生命周期规则清掉。
+
 上传文件符号链接时使用目标文件的完整内容和实际大小。入口路径可以是目录符号链接；目录内部的子目录符号链接会跳过并提示，不会循环遍历。悬空链接或非普通文件会在上传前报错。这些规则同样适用于 `cp` 的本地上传。
+
+### 并发
+
+`cp -r`、`get -r`、`put -r` 和 `mv -r` 默认同时传 4 个文件，用 `-j N` 调整，`-j 1` 恢复逐个传输。`-j` 大于 1 时，stdout 里的 `源 -> 目标` 按完成顺序输出，不一定是 key 的顺序。
 
 ### 传输进度与覆盖
 
-`get`、`put` 和 `cp` 在终端中显示当前文件、完成数量、已传输大小、百分比和速度。S3 内的服务端复制只显示文件数量和当前对象，不推测字节进度。动态进度写入 stderr，stdout 或 stderr 任一不是终端（接了管道或重定向到文件）时自动关闭。路径比终端宽时会从开头截断，保留末尾的文件名，不会折行残影。
+`get`、`put`、`cp` 和 `mv` 在终端中显示当前文件、完成数量、已传输大小、百分比和速度；同时有多个文件在传时，进度行改为显示整体的已传大小、百分比和速度，以及最早开始的那个文件名和其余在传的个数。S3 内的服务端复制只显示文件数量和当前对象，不推测字节进度。动态进度写入 stderr，stdout 或 stderr 任一不是终端（接了管道或重定向到文件）时自动关闭。路径比终端宽时会从开头截断，保留末尾的文件名，不会折行残影。
 
 按 Ctrl-C 会取消当前传输并清理未完成的 `.scc-download-*.part` 临时文件，已经下载完的文件保留，退出码为 `130`；连按两次会立即退出。
 
 结束时在 stderr 汇报成功文件数、总大小和跳过数量，例如 `downloaded 12 file(s), 8.2M; skipped 3`；还没传完任何文件就失败时只报错误，不输出全为 0 的摘要。成功的源和目标映射仍写入 stdout。prefix 仅匹配到子目录而没有直接文件时，会提示使用 `-r`；递归下载一个空目录时提示 `empty directory`。
 
-递归传输中途失败时，错误会指出停在哪个文件，以及还有多少个文件没有传。macOS（默认）和 Windows 的文件系统不区分大小写，`A.txt` 和 `a.txt` 在本地是同一个文件；递归下载遇到这种只差大小写的 key 时，会在下载前报冲突，不会让后一个悄悄覆盖前一个。
+递归传输中途失败时，不再开始新的文件，已经在传的文件会传完；错误会指出第一个失败的文件，以及还有多少个文件没有开始，其余同时失败的文件逐条写在 stderr。macOS（默认）和 Windows 的文件系统不区分大小写，`A.txt` 和 `a.txt` 在本地是同一个文件；递归下载遇到这种只差大小写的 key 时，会在下载前报冲突，不会让后一个悄悄覆盖前一个。
 
 本地下载先写入目标目录中的临时文件，完整接收、检查长度并关闭文件后再替换最终文件；失败时保留已有目标并清理临时文件。替换已有普通文件时保留它的权限，新文件默认仅当前用户可读写。
 
@@ -367,6 +380,22 @@ scc get -r --skip-existing minio:/reports ./out
 scc cp -r --skip-existing ./assets minio:/assets/
 scc cp -r --skip-existing minio:/reports minio:/backup/
 ```
+
+### `mv`：移动
+
+```bash
+scc mv minio:/draft.txt minio:/docs/final.txt   # S3 内改名
+scc mv -r minio:/inbox minio:/archive/2026      # 移动整个目录
+scc mv -r ./export minio:/uploads/              # 上传后删除本地文件
+scc mv -r minio:/reports/2025 ./out             # 下载后删除 S3 上的对象
+```
+
+`mv` 的源、目标、`-p`、`-r`、`-j` 和目标命名规则都与 `cp` 相同，只是每个文件复制成功后马上删除它的源。S3 没有改名操作，S3 内的移动就是一次服务端复制加一次删除。删除源在 Ctrl-C 之后也会完成，所以中断时每个文件要么已经移走，要么还在原处；删除源失败时，这个文件算失败，错误写成 `copied to ... but could not delete the source`，两边各有一份。
+
+- 目录里以 `/` 结尾的占位对象在所有文件移完之后再处理：S3 内移动时复制到新位置再删除，下载到本地时变成空目录再删除，空目录因此不会丢。
+- 从本地移到 S3 时，所有文件都传完后，从深到浅删除已经变空的本地目录；里面还有东西（比如没有跟随的目录符号链接）的目录会保留。源本身是目录符号链接时，只删其中的文件，不删链接指向的目录。
+- 目标和源重叠（目标 key 也是源里的 key）时直接报错，规则同 `cp`。
+- 不支持 `--skip-existing`，也不支持跨账号移动。
 
 ### `rm`：删除
 
@@ -402,6 +431,41 @@ scc cat minio:/reports/q3.pdf > q3.pdf
 ```
 
 `cat` 不支持 prefix、目录或 `-r`；路径必须对应一个完整对象 key。路径不存在时报 `path ... does not exist`，指向目录时提示改用 `scc ls`。
+
+### `stat`：对象详情
+
+```bash
+scc stat minio:/reports/q4.pdf
+```
+
+```text
+Path:          minio://data/reports/q4.pdf
+Size:          120.0M (125829120 bytes)
+Last modified: 2026-11-05 10:20:31 +0800
+ETag:          "9b2cf535f27731c974343645a3985328-8"
+Content-Type:  application/pdf
+Metadata:
+  owner: alice
+```
+
+`stat` 用一次 HEAD 读取对象信息，需要读对象的权限。Storage class、Version ID、Cache-Control、Content-Encoding、Content-Disposition 只在服务端返回了才显示，用户元数据（`x-amz-meta-*`）按名称排序列在最后。ETag 以 `-N` 结尾表示对象是分 N 片上传的，这时它不是文件的 MD5。路径是目录时提示改用 `scc ls` 或 `scc du`。
+
+### `du`：统计大小
+
+```bash
+scc du minio:/reports
+scc du -d 1 minio://data/
+scc du -p minio:/logs/2026-
+```
+
+```text
+SIZE    OBJECTS  PATH
+1.2G    3456     models/
+40.0M   12       weights/
+1.3G    3470     minio://data/
+```
+
+`du` 和 `ls` 一样识别文件、目录和 `-p` 前缀，递归列出路径下的所有对象，边列边累加，内存占用和对象数量无关。以 `/` 结尾的占位对象不计入对象数。默认只输出最后的总计一行；`-d N` 再为 N 层以内的每个目录输出一行（大小包含子目录），目录名相对于所列的路径，只有占位对象的空目录显示为 `0B 0`。路径是一个文件时输出它自己的大小。终端里统计过程中 stderr 会显示已经数到的对象数和大小。
 
 ## 桶与网页界面
 

@@ -16,7 +16,7 @@
 
 - **两种界面。** 同时支持 cli 和 web 使用。
 - **多账号支持。** 增删和切换账号无需重启服务；网页每次请求都会重新读取配置，修改后立即生效。
-- **每个账号可设置默认桶。** `acct:/dir/file` 直接定位到默认桶内，常用路径更简洁。
+- **支持默认桶。** `acct:/dir/file` 直接定位到默认桶内，常用路径更简洁。
 - **浏览器内预览。** 图片、视频、音频、PDF、文本和代码可内联显示。
 
 ## 安装
@@ -100,9 +100,12 @@ scc <command> [args]
 | `account use <acct> <bucket>` / `account use <acct> --clear` | 设置 / 清除该账号的默认桶（也可写 `<acct>://bucket` / `<acct>:`） |
 | `ls [-p] [-r] [-n N] <acct>:[/path]` / `<acct>://bucket[/path]` | 列文件或目录；`-p` 按原始前缀匹配，`-r` 展开所有层级，`-n` 限制条数（终端默认 100，`0` 为全部） |
 | `cat <acct>:/key` / `<acct>://bucket/key` | 把对象写到标准输出 |
-| `cp [-p] [-r] [--skip-existing] <src> <dst>` | 本地与 S3 互拷，或 S3 之间拷贝；可跳过已有目标 |
-| `get [-p] [-r] [--skip-existing] <src> [dst]` | 下载到本地，省略目标时保存到当前目录；可跳过已有文件 |
-| `put [-r] [--skip-existing] <src> <dst>` | 上传本地文件或目录内容到 S3；目标是已有目录时放进目录；可跳过已有对象 |
+| `stat <acct>:/key` | 显示对象的大小、修改时间、ETag、类型和元数据 |
+| `du [-p] [-d N] <S3-path>` | 统计总大小和对象数；`-d N` 再列出 N 层以内各目录 |
+| `cp [-p] [-r] [-j N] [--skip-existing] <src> <dst>` | 本地与 S3 互拷，或 S3 之间拷贝；可跳过已有目标 |
+| `get [-p] [-r] [-j N] [--skip-existing] <src> [dst]` | 下载到本地，省略目标时保存到当前目录；可跳过已有文件 |
+| `put [-r] [-j N] [--skip-existing] <src> <dst>` | 上传本地文件或目录内容到 S3；目标是已有目录时放进目录；可跳过已有对象 |
+| `mv [-p] [-r] [-j N] <src> <dst>` | 移动：像 `cp` 一样复制，每个文件成功后删除源 |
 | `rm [-p] [-r] [--dry-run] [--log FILE] <S3-path>` | 删除文件或目录；`-p` 按原始前缀匹配，`--dry-run` 预览，`--log` 写出逐条结果 |
 | `lb <acct>` | 列桶，不受默认桶影响 |
 | `mb` / `rb <acct>://bucket` | 创建桶 / 删除空桶（必须写桶名） |
@@ -118,9 +121,10 @@ scc ls -p -r minio:/reports/202         # 展开全部匹配对象，输出完�
 scc ls -r minio:/reports/ -n 20         # 递归列出前 20 条，输出完整 key
 scc ls minio:/reports/ -n 0 |
   awk '$1 == "DIR" { n++ } END { print n + 0 }'  # 统计直接子目录数
-scc ls -r minio:/reports/ -n 0 |
-  awk 'END { print NR + 0 }'                     # 统计全部对象数
-scc put -r ./assets minio:/reports/     # 上传目录内容
+scc du -d 1 minio:/reports              # 总大小和对象数，并列出每个子目录
+scc stat minio:/reports/q4.pdf          # 对象的类型、ETag 和元数据
+scc put -r ./assets minio:/reports/     # 上传目录内容（默认同时传 4 个文件）
+scc mv -r minio:/inbox minio:/archive/  # 移动目录
 scc get minio:/abc.txt                # 下载到当前目录的 abc.txt
 scc get -r minio:/reports/2025 ./out   # 下载指定目录的内容
 scc get -p -r minio:/reports/202 ./out # 按前缀下载到 out/2025/... 等路径
@@ -135,7 +139,7 @@ scc help get                          # 查看命令帮助
 > [!WARNING]
 > `rm -p -r` 会操作所有同前缀对象，执行前可用 `--dry-run` 查看准确范围。`rm -r docs` 则只删除 `docs/`，不会匹配到 `docs-old/`。
 
-下载完成后才替换本地目标文件，传输失败保留原文件并清理临时文件。`get`、`cp` 在终端中显示进度、大小和速度，结束时在 stderr 汇报文件数、总大小及跳过数量；stdout 或 stderr 接了管道、重定向到文件时关闭动态进度。
+下载完成后才替换本地目标文件，传输失败保留原文件并清理临时文件。目录传输默认同时传 4 个文件（`-j N` 调整）；超过 64 MiB 的文件分片上传，超过 5 GiB 的对象分段复制。`get`、`put`、`cp`、`mv` 在终端中显示进度、大小和速度，结束时在 stderr 汇报文件数、总大小及跳过数量；stdout 或 stderr 接了管道、重定向到文件时关闭动态进度。
 
 完整示例、各命令的 prefix 语义、目录与完整 key 的区别、数量统计、`cp -r` 的复制语义与终端输出截断规则见 [命令行说明](docs/cli.md)。
 
@@ -186,4 +190,4 @@ accounts:
 
 ## 限制
 
-按单用户场景设计：不支持分片或断点续传上传、预签名分享链接、对象版本管理与跨账号拷贝；界面过滤只作用于已加载的项，大批量操作建议使用命令行。清空整个桶有意不提供单条命令，只能按前缀删除。
+按单用户场景设计：不支持断点续传上传、预签名分享链接、对象版本管理与跨账号拷贝；界面过滤只作用于已加载的项，大批量操作建议使用命令行。清空整个桶有意不提供单条命令，只能按前缀删除。
