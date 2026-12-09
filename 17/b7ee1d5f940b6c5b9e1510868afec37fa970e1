@@ -1,0 +1,65 @@
+internal/cli/help_test.go
+  s_ff3a36318ba20b::t_eaf852ef3c871a 16
+internal/cli/fixes_test.go
+  s_ff3a36318ba20b::t_00e7f2df384443 141-144
+internal/cli/cli.go
+  s_ff3a36318ba20b::t_356086430f5b18 108
+  s_ff3a36318ba20b::t_6ec693e92835ed 130-131
+  s_ff3a36318ba20b::t_2a8a4ab41ac05b 176
+  s_ff3a36318ba20b::t_b19e1334db52c7 90-92
+  s_ff3a36318ba20b::t_6b77ece86ea20f 223-224
+  s_ff3a36318ba20b::t_32bad86f2287df 291-295,297,299,301,303-304,306-324,328
+  s_ff3a36318ba20b::t_0c6f2a1c772157 175
+test/e2e-cli.sh
+  s_ff3a36318ba20b::t_bda96cf7407192 66,186
+  s_ff3a36318ba20b::t_04eecebdd0079d 32-39
+test/mock/up.sh
+  s_ff3a36318ba20b::t_bda96cf7407192 115
+internal/cli/fs_test.go
+  s_ff3a36318ba20b::t_ddfbd89d823082 182
+  s_ff3a36318ba20b::t_80432215d9f43c 114-117,126,128-134,136-172,176-177,181,183-184,186,188-191,193,195-196,198-199,202-207
+  s_ff3a36318ba20b::t_5abfc6784a8d6a 4
+  s_ff3a36318ba20b::t_453d62a920ada3 213-216
+README.md
+  s_ff3a36318ba20b::t_c7648c051634f3 83-84,87
+  s_ff3a36318ba20b::t_8521fbc5125143 114
+  s_ff3a36318ba20b::t_de727ad59f9a41 101
+  s_ff3a36318ba20b::t_30fe3541d72ab9 107
+internal/cli/fs.go
+  s_ff3a36318ba20b::t_1a0f1f824fb3d5 25,27
+  s_ff3a36318ba20b::t_e07e74b975229f 94-96,98-102,104
+docs/cli.md
+  s_ff3a36318ba20b::t_b6619aa52f5d16 83
+  s_ff3a36318ba20b::t_9bbc545e9065db 75-76,79
+  s_ff3a36318ba20b::t_72d550f1eade94 142,144,147,149,153
+  s_ff3a36318ba20b::t_1ba8809e00651c 148,150
+  s_ff3a36318ba20b::t_08c42b742ad2db 407
+  s_ff3a36318ba20b::t_b2a03cddd77349 401
+  s_ff3a36318ba20b::t_38204056a8583b 124
+  s_ff3a36318ba20b::t_8364d04ba035db 118
+CHANGELOG.md
+  s_ff3a36318ba20b::t_53d4f0ac901b67 12-17
+  s_ff3a36318ba20b::t_82f7846813371f 9-11,18-27
+internal/cli/help.go
+  s_ff3a36318ba20b::t_e29a03d2726d2e 37-38,40
+  s_ff3a36318ba20b::t_48c5962235c611 64,66
+  s_ff3a36318ba20b::t_b974613a4a055a 65
+internal/s3x/errors.go
+  s_ff3a36318ba20b::t_709f314f5a5827 47
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.54-trip",
+  "base_commit_sha": "17b7ee1d5f940b6c5b9e1510868afec37fa970e1",
+  "prompts": {},
+  "sessions": {
+    "s_ff3a36318ba20b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e3fb3d99-3e25-4a73-b7f3-72b93d3bae23",
+        "model": "claude-opus-5.5"
+      },
+      "human_author": "akisaya <akikevinsama@gmail.com>"
+    }
+  }
+}
