@@ -1,0 +1,133 @@
+internal/web/static/js/browse.js
+  s_ff3a36318ba20b::t_bae02b8d827d5b 84-87,92
+internal/cli/transfer.go
+  s_ff3a36318ba20b::t_670dd5af62bdc2 181-184,188-190
+main.go
+  s_ff3a36318ba20b::t_8bdb2ddc38992f 26
+internal/web/static/js/clipboard.js
+  s_ff3a36318ba20b::t_1bc9c0f744ecf6 43-44
+test/web/router.test.js
+  s_ff3a36318ba20b::t_11ced43231e9b3 46-58
+internal/web/static/js/selection.js
+  s_ff3a36318ba20b::t_cde2b43f831b6b 29
+  s_ff3a36318ba20b::t_d6cf66cad18d75 54-55
+  s_ff3a36318ba20b::t_d6d1c33d38b35c 42
+  s_ff3a36318ba20b::t_2a105c23430239 66
+  s_ff3a36318ba20b::t_29fd6b887721e0 6
+internal/cli/cp.go
+  s_ff3a36318ba20b::t_63a03a964b0f34 57,312
+  s_ff3a36318ba20b::t_e02b48a558eea8 46,69,92,187,212,253,295,328,353
+  s_ff3a36318ba20b::t_5db0fd9699add3 205-207,319-320
+  s_ff3a36318ba20b::t_3f4a01871b9b27 370-392
+  s_ff3a36318ba20b::t_661bb308d6d703 208-209
+  s_ff3a36318ba20b::t_132c7bb8e685ec 264,397
+  s_ff3a36318ba20b::t_5c4b5f7d997771 321-325
+internal/cli/fs_test.go
+  s_ff3a36318ba20b::t_772f664ee55d02 7,51-53,81-82
+internal/web/static/js/api.js
+  s_ff3a36318ba20b::t_b2ceed4e12f2b6 23-34
+internal/web/static/js/table.js
+  s_ff3a36318ba20b::t_9988eaaff9d655 6
+  s_ff3a36318ba20b::t_db93de6cd65732 140-141
+  s_ff3a36318ba20b::t_0c90df61bdbe20 108-111
+  s_ff3a36318ba20b::t_1fbc07f25ae220 167-170
+internal/web/static/js/router.js
+  s_ff3a36318ba20b::t_35b484bdaaba7f 10-13,15-18,27-39,46,50
+internal/web/server_test.go
+  s_ff3a36318ba20b::t_0db19b212778b0 5-15,17-18,41-254,263,265-391
+  s_ff3a36318ba20b::t_8f25fc1feef55c 255-262,264
+docs/web.md
+  s_ff3a36318ba20b::t_771701c8f2d1b1 18-19,22,31,39-44,52,60,66
+internal/s3x/errors_test.go
+  s_ff3a36318ba20b::t_29f8cc125441f0 4-6,9-12,15-18,21-26,28-63,65,69-70,73-94,96-97
+internal/cli/help.go
+  s_ff3a36318ba20b::t_7e6635ec2a0747 48
+README.md
+  s_ff3a36318ba20b::t_771701c8f2d1b1 105,144,177
+docs/cli.md
+  s_ff3a36318ba20b::t_4d6d0b66d205ac 173-175,178-179,232,289,345,355,392,402,413,417
+  s_ff3a36318ba20b::t_771701c8f2d1b1 142-143
+internal/cli/account.go
+  s_ff3a36318ba20b::t_dada6aa1d04dbd 181
+  s_ff3a36318ba20b::t_b3f357084eb8ed 116-118
+  s_ff3a36318ba20b::t_1b2c9c7fef58bb 201-206
+internal/cli/review_fixes_test.go
+  s_ff3a36318ba20b::t_7e6635ec2a0747 1-129
+internal/s3x/ops_test.go
+  s_ff3a36318ba20b::t_4d980d9b777799 10,163-196
+  s_ff3a36318ba20b::t_b1435cac62c168 52-54,66-84
+CHANGELOG.md
+  s_ff3a36318ba20b::t_b4fc1d1e1048cd 9-80
+internal/config/config_test.go
+  s_ff3a36318ba20b::t_bf24cab9c8e34f 187-279
+internal/s3x/errors.go
+  s_ff3a36318ba20b::t_12bfcdb0b72468 4-5,7-8,12-13,34-36,49-55,60-71,73-80,85-117
+  s_ff3a36318ba20b::t_2c7ef3f6fb500f 37-48
+internal/web/server.go
+  s_ff3a36318ba20b::t_cb2984151a8b3d 90,98-100,102-113,115-116,118-146,148
+  s_ff3a36318ba20b::t_f975c1b49b1513 371-374
+  s_ff3a36318ba20b::t_7bc5d58ebb725f 517
+  s_ff3a36318ba20b::t_e7ae710cf0a29d 577-581
+  s_ff3a36318ba20b::t_6a0080223db8c6 653-656,660-662
+  s_ff3a36318ba20b::t_a419066c1d1471 700
+  s_ff3a36318ba20b::t_39b47c8f7771e6 37-68,73
+  s_ff3a36318ba20b::t_41e969be4b830e 334-337,339,341
+  s_ff3a36318ba20b::t_7b9bd5d894dd1c 338,340,342
+  s_ff3a36318ba20b::t_9173c021ab612f 218-248,251-252,258,265-271,278,280-290,294,298,302-303
+  s_ff3a36318ba20b::t_a928d5d8e1e811 175,180-189
+  s_ff3a36318ba20b::t_84516280a6ed12 5
+  s_ff3a36318ba20b::t_530b1bcff78a36 17
+test/web/format.test.js
+  s_ff3a36318ba20b::t_11ced43231e9b3 10-13
+internal/config/config.go
+  s_ff3a36318ba20b::t_e3c4cb2d3a856e 30
+  s_ff3a36318ba20b::t_6bd86d5c929834 62-65,70-75,77-86,89,93-170
+internal/cli/rm.go
+  s_ff3a36318ba20b::t_63a03a964b0f34 34
+internal/cli/fs.go
+  s_ff3a36318ba20b::t_05786a1f7862b9 139-145
+  s_ff3a36318ba20b::t_63a03a964b0f34 48
+  s_ff3a36318ba20b::t_5a7f4290a7db38 69,71,74-75,79
+  s_ff3a36318ba20b::t_9437a120c8b6de 27-32
+  s_ff3a36318ba20b::t_c6e6292245c563 138,146-149
+internal/s3x/ops.go
+  s_ff3a36318ba20b::t_847d2f863e7d9e 168,172-177
+  s_ff3a36318ba20b::t_52da72421f72b8 194-196,198
+  s_ff3a36318ba20b::t_75b6f5f015ce70 326-328,330-332,334-337
+  s_ff3a36318ba20b::t_d4f35b5bc63a93 147-167,169-171,178-193,197,199-204
+  s_ff3a36318ba20b::t_38a66cd615191a 51-54,57-63,68-77,83-85,96-102
+  s_ff3a36318ba20b::t_f1a9f749dd4af9 349-352,355-363
+  s_ff3a36318ba20b::t_b8e34a2b11c17a 372-375,377-387,389
+  s_ff3a36318ba20b::t_f30da24998f229 8,17
+internal/web/static/js/ops.js
+  s_ff3a36318ba20b::t_e9f749931e07ea 6,14-16,19-24,27-29,33,39,48-55,60,63,70,80-82,91,97-98
+test/e2e-web.sh
+  s_ff3a36318ba20b::t_a34edcd4d43bac 94-102
+  s_ff3a36318ba20b::t_09dfdddafe7873 103
+internal/web/static/js/upload.js
+  s_ff3a36318ba20b::t_04bea0f321616b 5-6,12-14,21-23,29-37
+  s_ff3a36318ba20b::t_9b723cce236939 15
+  s_ff3a36318ba20b::t_54e468cca30e58 104
+  s_ff3a36318ba20b::t_255c3512b3a1c7 67,73-77
+test/web/api.test.js
+  s_ff3a36318ba20b::t_11ced43231e9b3 1-25
+internal/cli/s3_test.go
+  s_ff3a36318ba20b::t_3a564c879106e6 45
+  s_ff3a36318ba20b::t_82bdcdf8274495 158-171,174
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.54-trip",
+  "base_commit_sha": "3998c88aecb16305b2de9aabf8aa632376e05d75",
+  "prompts": {},
+  "sessions": {
+    "s_ff3a36318ba20b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e3fb3d99-3e25-4a73-b7f3-72b93d3bae23",
+        "model": "claude-6abb2cb696cdf9ba0115334f"
+      },
+      "human_author": "akisaya <akikevinsama@gmail.com>"
+    }
+  }
+}
