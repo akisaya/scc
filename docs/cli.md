@@ -22,18 +22,18 @@
 
 ```bash
 # 自建 MinIO / Ceph
-scc accounts add minio \
+scc account add minio \
   -endpoint http://127.0.0.1:9000 \
   -access-key minioadmin -secret-key minioadmin \
   -default-bucket data
 
 # Cloudflare R2
-scc accounts add r2 \
+scc account add r2 \
   -endpoint https://<account-id>.r2.cloudflarestorage.com \
   -access-key env:R2_ACCESS_KEY -secret-key env:R2_SECRET_KEY
 
 # AWS S3
-scc accounts add aws -region ap-northeast-1 \
+scc account add aws -region ap-northeast-1 \
   -access-key env:AWS_ACCESS_KEY_ID -secret-key env:AWS_SECRET_ACCESS_KEY
 ```
 
@@ -42,19 +42,19 @@ scc accounts add aws -region ap-northeast-1 \
 `-access-key` / `-secret-key` 可以写成 `env:NAME`，`scc` 会在使用时从环境变量读取，避免把密钥写入配置文件。
 
 ```bash
-scc accounts list          # 列出账号；不会输出 secret
-scc accounts rm <name>     # 删除账号
+scc account list          # 列出账号；不会输出 secret
+scc account rm <name>     # 删除账号
 ```
 
-`accounts list` 还会显示当前实际读取的配置文件路径。
+`account list` 还会显示当前实际读取的配置文件路径。`account` 可以简写为 `acct`，例如 `scc acct list`。
 
-账号命令会严格检查参数数量，额外的账号名或路径会报错，且不会修改配置。`accounts add` 的选项可以放在账号名前后；以 `-` 开头的账号名可以放在 `--` 后面，例如 `scc accounts rm -- -name`。
+账号命令会严格检查参数数量，额外的账号名或路径会报错，且不会修改配置。`account add` 的选项可以放在账号名前后；以 `-` 开头的账号名可以放在 `--` 后面，例如 `scc account rm -- -name`。
 
-对已有账号再次执行 `accounts add` 就是更新：**没有给出的选项保持原值**。例如只轮换密钥时，endpoint、region、默认桶和 path-style 都不会变：
+对已有账号再次执行 `account add` 就是更新：**没有给出的选项保持原值**。例如只轮换密钥时，endpoint、region、默认桶和 path-style 都不会变：
 
 ```bash
-scc accounts add minio -secret-key env:NEW_SECRET   # 只换 secret，其余保持
-scc accounts add minio -region eu-west-1      # 只改 region
+scc account add minio -secret-key env:NEW_SECRET   # 只换 secret，其余保持
+scc account add minio -region eu-west-1      # 只改 region
 ```
 
 有两个例外需要知道：
@@ -80,19 +80,21 @@ scc accounts add minio -region eu-west-1      # 只改 region
 
 Windows 本地绝对路径（如 `C:\data\a.txt` 和 `C:/data/a.txt`）按本地路径处理。Windows 上使用单字母账号的对象路径时，请用 `c://bucket/key` 显式指定桶，以免与盘符路径混淆。
 
-`lb` 使用账号名（也接受 `acct:` 或 `acct://`）。`mb` 和 `rb` 必须使用 `acct://bucket`，避免桶名被默认桶重定向；`use` 同理，`use acct:`（或 `use acct://`）清除默认桶。
+`lb` 使用账号名（也接受 `acct:` 或 `acct://`）。`mb` 和 `rb` 必须使用 `acct://bucket`，避免桶名被默认桶重定向。`account use` 把账号名和桶名分成两个参数，见下一节。
 
 ### 默认桶
 
 为账号设置默认桶后，可以用单斜杠路径省略桶名：
 
 ```bash
-scc use minio://reports
+scc acct use minio reports
 scc ls minio:/2025/         # 实际读取 reports 桶中的 2025/
 scc ls minio://data/logs/   # 仍然可以显式读取 data 桶
 
-scc use minio:              # 清除默认桶
+scc acct use minio --clear  # 清除默认桶
 ```
+
+也可以写成路径形式：`scc acct use minio://reports` 设置，`scc acct use minio:` 清除。添加账号时也可以直接用 `-default-bucket` 指定默认桶。
 
 ### key、目录与原始 prefix
 
@@ -112,9 +114,9 @@ scc <command> [args]
 
 | 命令 | 作用 |
 | --- | --- |
-| `accounts add <name> [flags]` | 添加或更新账号 |
-| `accounts list` / `accounts rm <name>` | 列出账号 / 删除账号 |
-| `use <acct>://bucket` | 设置默认桶；`use <acct>:` 清除默认桶 |
+| `account add <name> [flags]` | 添加或更新账号；`account` 可简写为 `acct` |
+| `account list` / `account rm <name>` | 列出账号 / 删除账号 |
+| `account use <acct> <bucket>` / `account use <acct> --clear` | 设置 / 清除默认桶（也可写 `<acct>://bucket` / `<acct>:`） |
 | `ls [-p] [-r] [-n N] <acct>:[/path]` / `<acct>://bucket[/path]` | 列文件或目录；`-p` 按原始 prefix 匹配，`-r` 展开所有层级，`-n` 限制条数 |
 | `cat <acct>:/key` / `<acct>://bucket/key` | 把一个对象写到标准输出 |
 | `cp [-p] [-r] [--skip-existing] <src> <dst>` | 本地与 S3 互拷，或 S3 之间拷贝；可跳过已有目标 |
@@ -130,7 +132,7 @@ scc <command> [args]
 ```bash
 scc help get
 scc rm --help
-scc help accounts add
+scc help account add
 ```
 
 查看帮助不需要读取配置或连接 S3，成功时退出码为 `0`。参数后的 `--` 表示后面的内容按路径参数处理，不再识别选项。
@@ -147,7 +149,7 @@ scc help accounts add
 $ scc ls minio
 scc: expected <account>:[/path] or <account>://bucket[/path], got "minio"; to list buckets, use scc lb minio
 $ scc ls minio:          # 未设置默认桶
-scc: account "minio" has no default bucket; use minio://<bucket>/, set one with scc use minio://<bucket>, or list buckets with scc lb minio
+scc: account "minio" has no default bucket; use minio://<bucket>/, set one with scc account use minio <bucket>, or list buckets with scc lb minio
 ```
 
 前两种是命令行写错，退出码为 `2`；最后一种取决于配置，退出码为 `1`。设置了默认桶时，`acct:` 就是默认桶的根目录。
@@ -408,7 +410,7 @@ scc web -addr 127.0.0.1:8080         # 启动网页界面
 
 ## 配置
 
-通过 `accounts` 命令添加的账号保存在 YAML 配置文件中。也可以直接修改该文件。
+通过 `account` 命令添加的账号保存在 YAML 配置文件中。也可以直接修改该文件。
 
 ```yaml
 listen: 127.0.0.1:8080
@@ -448,7 +450,7 @@ accounts:
 
 环境变量指向的文件还不存在也没关系：这个路径就是配置文件的路径，首次保存会创建它。
 
-`scc accounts list` 会输出当前实际使用的路径。任何字符串值都可以写成 `env:NAME`，使用时从环境变量读取；引用的环境变量没有设置时会直接报错，并指出是哪个字段引用了哪个变量，而不是悄悄当成空值。
+`scc account list` 会输出当前实际使用的路径。任何字符串值都可以写成 `env:NAME`，使用时从环境变量读取；引用的环境变量没有设置时会直接报错，并指出是哪个字段引用了哪个变量，而不是悄悄当成空值。
 
 ### 超时
 
@@ -464,4 +466,4 @@ SCC_TIMEOUT=0 scc get -r minio:/ ./out  # 经高延迟网关访问，不限时
 `scc web` 使用同一套设置。
 
 > [!NOTE]
-> 没有数据库，也没有常驻服务：配置文件是唯一状态来源。`accounts add` 和网页表单修改同一个文件，CLI 与网页读取的也是同一个文件，因此不会出现状态不一致。
+> 没有数据库，也没有常驻服务：配置文件是唯一状态来源。`account add` 和网页表单修改同一个文件，CLI 与网页读取的也是同一个文件，因此不会出现状态不一致。

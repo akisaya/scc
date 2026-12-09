@@ -82,11 +82,13 @@ const usageText = `scc - a small S3-compatible file browser
 usage: scc <command> [args]
 
 commands:
-  accounts add <name> [flags]   add or update an account
-  accounts list                 list accounts (secrets never printed)
-  accounts rm <name>            remove an account
-  use <acct>://bucket           switch the bucket <acct>: resolves against
-                                (use <acct>: to clear it)
+  account add <name> [flags]    add or update an account
+  account list                  list accounts (secrets never printed)
+  account rm <name>             remove an account
+  account use <name> <bucket>   set the bucket <name>: resolves against
+  account use <name> --clear    clear the default bucket
+                                (<name>://bucket and <name>: work as well)
+                                (acct is short for account: scc acct list)
   ls <acct>:[/path] [-p] [-r] [-n N]
   ls <acct>://bucket[/path] [-p] [-r] [-n N]
                                 list objects or a directory
@@ -115,7 +117,7 @@ commands:
 exit status: 0 success, 1 the operation failed, 2 wrong command line,
              130 interrupted with Ctrl-C
 
-accounts add flags:
+account add flags:
   -endpoint       S3 endpoint URL (omit for AWS)
   -region         region (default us-east-1)
   -access-key     access key id, or env:VAR
@@ -128,7 +130,7 @@ object paths use "<account>:" for the default bucket's root and
 "<account>:/dir/file" for a path inside it. A bucket is always named with a
 double slash: "<account>://bucket/key" works with or without a default bucket.
 Without a default bucket, "<account>:[/path]" names no bucket; set one with
-"scc use <account>://bucket". "scc lb <account>" lists the buckets.
+"scc account use <account> <bucket>". "scc lb <account>" lists the buckets.
 
 account names use letters, digits, '-', '_' and '.' (max 64 characters, and
 must not start with '-')
@@ -160,16 +162,14 @@ func run(args []string, version string) error {
 	}
 	if helpRequested(args[1:], args[0]) {
 		topic := []string{args[0]}
-		if (args[0] == "accounts" || args[0] == "acct") && len(args) > 1 && !strings.HasPrefix(args[1], "-") {
+		if (args[0] == "account" || args[0] == "acct") && len(args) > 1 && !strings.HasPrefix(args[1], "-") {
 			topic = append(topic, args[1])
 		}
 		return helpCmd(topic)
 	}
 	switch cmd, rest := args[0], args[1:]; cmd {
-	case "accounts", "acct":
-		return accountsCmd(rest)
-	case "use":
-		return useCmd(rest)
+	case "account", "acct":
+		return accountCmd(rest)
 	case "ls", "list":
 		return lsCmd(rest)
 	case "lb":
@@ -221,7 +221,8 @@ func parseTarget(s string) (target, error) {
 	if strings.HasPrefix(rest, "//") {
 		rest = strings.TrimPrefix(rest, "//")
 		// "acct://" is the account root: it names no bucket, and never the
-		// default one. lb and use accept it; commands that need a bucket reject it.
+		// default one. lb and account use accept it; commands that need a
+		// bucket reject it.
 		if rest == "" || rest == "/" {
 			return target{acct: acct, explicit: true}, nil
 		}
@@ -306,7 +307,7 @@ func lsTarget(s string) (*s3x.Client, target, error) {
 	if t.explicit {
 		return nil, t, usagef("%q names no bucket; use %s://<bucket>/, or list buckets with scc lb %s", s, t.acct, t.acct)
 	}
-	return nil, t, fmt.Errorf("account %q has no default bucket; use %s://<bucket>/, set one with scc use %s://<bucket>, or list buckets with scc lb %s",
+	return nil, t, fmt.Errorf("account %q has no default bucket; use %s://<bucket>/, set one with scc account use %s <bucket>, or list buckets with scc lb %s",
 		t.acct, t.acct, t.acct, t.acct)
 }
 
@@ -346,7 +347,7 @@ func resolveTarget(t target, def string) (target, error) {
 		if t.key == "" {
 			return t, nil
 		}
-		return target{}, fmt.Errorf("account %q has no default bucket: a single-slash path needs one; use %s://bucket/key, or set one with scc use %s://bucket", t.acct, t.acct, t.acct)
+		return target{}, fmt.Errorf("account %q has no default bucket: a single-slash path needs one; use %s://bucket/key, or set one with scc account use %s <bucket>", t.acct, t.acct, t.acct)
 	}
 	t.bucket = def
 	return t, nil

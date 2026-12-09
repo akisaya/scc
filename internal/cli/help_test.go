@@ -11,8 +11,9 @@ func TestCommandHelpNeedsNoConfiguration(t *testing.T) {
 	for _, args := range [][]string{
 		{"help", "get"}, {"get", "--help"}, {"ls", "-h"}, {"help", "rm"}, {"rm", "--help"},
 		{"help", "put"}, {"put", "--help"},
-		{"help", "accounts", "add"}, {"accounts", "add", "--help"}, {"web", "--help"},
-		{"cat", "--help"}, {"help", "list"}, {"help", "acct", "ls"}, {"use", "--help"},
+		{"help", "account", "add"}, {"account", "add", "--help"}, {"web", "--help"},
+		{"cat", "--help"}, {"help", "list"}, {"help", "acct", "ls"},
+		{"help", "account", "use"}, {"acct", "use", "--help"},
 		{"help", "lb"}, {"lb", "--help"},
 	} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
@@ -26,7 +27,7 @@ func TestCommandHelpNeedsNoConfiguration(t *testing.T) {
 
 func TestHelpFlagAsCredentialValue(t *testing.T) {
 	t.Setenv("SCC_CONFIG", filepath.Join(t.TempDir(), "config.yaml"))
-	out, _, err := runCLI(t, "accounts", "add", "test", "-access-key", "k", "-secret-key", "--help")
+	out, _, err := runCLI(t, "account", "add", "test", "-access-key", "k", "-secret-key", "--help")
 	if err != nil || !strings.Contains(out, "saved account") {
 		t.Fatalf("flag value treated as help: %q, %v", out, err)
 	}

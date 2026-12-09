@@ -354,7 +354,7 @@ printf '\n%sInstalled %s to %s%s\n' "$bold" "$BIN" "$dir/$BIN" "$reset"
 cat <<'EOF'
 
 Next steps:
-  scc accounts add minio -endpoint http://127.0.0.1:9000 \
+  scc account add minio -endpoint http://127.0.0.1:9000 \
       -access-key minioadmin -secret-key minioadmin -default-bucket data
   scc ls minio:
   scc web

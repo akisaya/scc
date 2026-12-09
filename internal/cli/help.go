@@ -18,11 +18,11 @@ func helpCmd(args []string) error {
 	args = append([]string(nil), args...)
 	switch args[0] {
 	case "acct":
-		args[0] = "accounts"
+		args[0] = "account"
 	case "list":
 		args[0] = "ls"
 	}
-	if args[0] == "accounts" && len(args) == 2 {
+	if args[0] == "account" && len(args) == 2 {
 		if args[1] == "ls" {
 			args[1] = "list"
 		}
@@ -71,23 +71,25 @@ func helpCmd(args []string) error {
 			description = "Remove an empty bucket."
 		}
 		examples = "scc " + name + " minio://data"
-	case "use":
-		usage, description = "scc use <account>://bucket", "Set the account's default bucket. Use <account>: to clear it."
-		examples = "scc use minio://data\nscc use minio:"
 	case "web":
 		usage, description = "scc web [-addr host:port]", "Start the browser UI; the default address comes from configuration."
 		options, examples = "  -addr    listening address\n", "scc web -addr 127.0.0.1:8080"
-	case "accounts":
-		usage, description = "scc accounts <add|list|rm>", "Manage S3 accounts. Use scc help accounts add for configuration flags."
-		examples = "scc accounts list\nscc help accounts add"
-	case "accounts add":
-		usage, description = "scc accounts add <name> [flags]", "Add or update an account. Credentials may use env:VARIABLE.\nUpdating keeps every option that is not given on the command line."
+	case "account":
+		usage, description = "scc account <add|list|rm|use>", "Manage S3 accounts. Use scc help account add for configuration flags.\nacct is short for account."
+		examples = "scc account list\nscc acct list\nscc acct use minio data\nscc help account add"
+	case "account use":
+		usage = "scc account use <account> <bucket> | <account> --clear"
+		description = "Set the bucket <account>: paths resolve against, or clear it with --clear.\nThe path forms <account>://bucket and <account>: do the same."
+		options = "  --clear  clear the default bucket\n"
+		examples = "scc acct use minio data\nscc acct use minio --clear\nscc acct use minio://data"
+	case "account add":
+		usage, description = "scc account add <name> [flags]", "Add or update an account. Credentials may use env:VARIABLE.\nUpdating keeps every option that is not given on the command line."
 		options = "  -endpoint         S3 endpoint, http:// or https:// (omit for AWS)\n  -region           AWS region (default us-east-1)\n  -access-key       access key or env:VARIABLE (required)\n  -secret-key       secret key or env:VARIABLE (required)\n  -path-style       use path-style addressing (follows -endpoint unless set)\n  -default-bucket   bucket used by account-relative paths\n"
-		examples = "scc accounts add minio -endpoint http://127.0.0.1:9000 -access-key env:S3_KEY -secret-key env:S3_SECRET\nscc accounts add minio -secret-key env:NEW_SECRET   # rotate the secret, keep the rest"
-	case "accounts list":
-		usage, description = "scc accounts list", "List configured accounts and the configuration path; secrets are never printed."
-	case "accounts rm":
-		usage, description = "scc accounts rm <name>", "Remove an account from configuration."
+		examples = "scc account add minio -endpoint http://127.0.0.1:9000 -access-key env:S3_KEY -secret-key env:S3_SECRET\nscc account add minio -secret-key env:NEW_SECRET   # rotate the secret, keep the rest"
+	case "account list":
+		usage, description = "scc account list", "List configured accounts and the configuration path; secrets are never printed."
+	case "account rm":
+		usage, description = "scc account rm <name>", "Remove an account from configuration."
 	case "version":
 		usage, description = "scc version | scc -v", "Print the running binary's version."
 	default:
@@ -110,7 +112,7 @@ func helpRequested(args []string, command string) bool {
 		values = []string{"n"}
 	case "web":
 		values = []string{"addr"}
-	case "accounts", "acct":
+	case "account", "acct":
 		values = accountAddValueFlags
 	}
 	for i := 0; i < len(args); i++ {

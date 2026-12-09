@@ -6,6 +6,21 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- The `accounts` command is now `account`, singular like every other command
+  name: `scc account add|list|rm|use`. `scc accounts …` fails as an unknown
+  command; `acct` still works as the short form. The configuration file keeps
+  its `accounts:` key and the web API keeps `/api/accounts`.
+- Setting an account's default bucket moved under `account`:
+  `scc account use <account> <bucket>` (or `scc acct use …`) sets it and
+  `scc account use <account> --clear` clears it. The old path forms work
+  there too: `<account>://bucket` sets, `<account>:` clears. The top-level
+  `scc use` is gone, since the default bucket is part of an account's
+  configuration like everything else `account` manages.
+- `scc -h` and `scc help account` mention that `acct` is short for
+  `account`. The short form already worked but was not documented.
+
 ## [0.14.0] - 2026-12-09
 
 ### Added

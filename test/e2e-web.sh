@@ -27,7 +27,7 @@ post_json() { # url, json-file, method
 
 AK=${SCC_TEST_KEY:-testkey}
 SK=${SCC_TEST_SECRET:-testsecret123}
-"$BIN" accounts add local -endpoint "$ENDPOINT" -access-key "$AK" -secret-key "$SK" >/dev/null
+"$BIN" account add local -endpoint "$ENDPOINT" -access-key "$AK" -secret-key "$SK" >/dev/null
 "$BIN" web -addr "127.0.0.1:$PORT" > "$T/web.log" 2>&1 &
 SRV=$!
 for _ in $(seq 1 40); do code "$BASE/api/accounts" >/dev/null 2>&1 && break; sleep 0.25; done

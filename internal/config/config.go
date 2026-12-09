@@ -104,7 +104,7 @@ func ValidName(name string) error {
 }
 
 // Raw returns the stored account without resolving env: references, so
-// "accounts add" can update one field and save the others back unchanged.
+// "account add" can update one field and save the others back unchanged.
 func (c *Config) Raw(name string) (Account, bool) {
 	for _, a := range c.Accounts {
 		if a.Name == name {
@@ -140,7 +140,7 @@ func (c *Config) Account(name string) (*Account, error) {
 		}
 		return &a, nil
 	}
-	return nil, fmt.Errorf("account %q not found (see: scc accounts list)", name)
+	return nil, fmt.Errorf("account %q not found (see: scc account list)", name)
 }
 
 func (c *Config) Upsert(a Account) {
@@ -171,7 +171,7 @@ func (c *Config) SetDefaultBucket(name, bucket string) error {
 			return nil
 		}
 	}
-	return fmt.Errorf("account %q not found (see: scc accounts list)", name)
+	return fmt.Errorf("account %q not found (see: scc account list)", name)
 }
 
 func (c *Config) Remove(name string) bool {

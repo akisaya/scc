@@ -60,9 +60,9 @@ func TestDownloadDoesNotOverwriteConcurrentFile(t *testing.T) {
 
 func TestAccountArgumentsRejectExtras(t *testing.T) {
 	for _, args := range [][]string{
-		{"accounts", "add", "alpha", "-access-key", "new", "-secret-key", "s", "unexpected", "-default-bucket", "data"},
-		{"accounts", "rm", "alpha", "beta"},
-		{"accounts", "list", "extra"},
+		{"account", "add", "alpha", "-access-key", "new", "-secret-key", "s", "unexpected", "-default-bucket", "data"},
+		{"account", "rm", "alpha", "beta"},
+		{"account", "list", "extra"},
 	} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
 			t.Setenv("SCC_CONFIG", filepath.Join(t.TempDir(), "config.yaml"))
@@ -205,7 +205,7 @@ func TestRecursiveUploadDirectorySymlinks(t *testing.T) {
 
 func TestAccountAddInterspersedFlags(t *testing.T) {
 	t.Setenv("SCC_CONFIG", filepath.Join(t.TempDir(), "config.yaml"))
-	_, _, err := runCLI(t, "accounts", "add", "-region", "eu-west-1", "alpha", "-access-key", "k", "-secret-key", "s", "-default-bucket", "data", "-endpoint", "http://localhost:19000")
+	_, _, err := runCLI(t, "account", "add", "-region", "eu-west-1", "alpha", "-access-key", "k", "-secret-key", "s", "-default-bucket", "data", "-endpoint", "http://localhost:19000")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -226,7 +226,7 @@ func TestAccountNameLookingLikeFlagIsRejected(t *testing.T) {
 	t.Setenv("SCC_CONFIG", filepath.Join(t.TempDir(), "config.yaml"))
 	// The "--" terminator still delivers "-h" as a literal name; it is the name
 	// rule, not flag parsing, that rejects it now.
-	_, _, err := runCLI(t, "accounts", "add", "-access-key", "k", "-secret-key", "s", "--", "-h")
+	_, _, err := runCLI(t, "account", "add", "-access-key", "k", "-secret-key", "s", "--", "-h")
 	if err == nil {
 		t.Fatal(`account name "-h" was accepted`)
 	}

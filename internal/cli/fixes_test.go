@@ -18,7 +18,7 @@ import (
 func TestAccountUpdateKeepsUntouchedOptions(t *testing.T) {
 	t.Setenv("SCC_CONFIG", filepath.Join(t.TempDir(), "config.yaml"))
 	t.Setenv("SCC_TEST_SECRET", "sccr3t")
-	_, _, err := runCLI(t, "accounts", "add", "minio",
+	_, _, err := runCLI(t, "account", "add", "minio",
 		"-endpoint", "http://127.0.0.1:9000/", "-region", "eu-west-1",
 		"-access-key", "AK", "-secret-key", "env:SCC_TEST_SECRET", "-default-bucket", "data")
 	if err != nil {
@@ -38,7 +38,7 @@ func TestAccountUpdateKeepsUntouchedOptions(t *testing.T) {
 	}
 
 	// Rotating the secret must not touch anything that was not given.
-	if _, _, err := runCLI(t, "accounts", "add", "minio", "-secret-key", "new-secret"); err != nil {
+	if _, _, err := runCLI(t, "account", "add", "minio", "-secret-key", "new-secret"); err != nil {
 		t.Fatal(err)
 	}
 	a := stored(t)
@@ -50,7 +50,7 @@ func TestAccountUpdateKeepsUntouchedOptions(t *testing.T) {
 	}
 
 	// The secret is saved as written, so env: references stay out of the file.
-	if _, _, err := runCLI(t, "accounts", "add", "minio", "-secret-key", "env:SCC_TEST_SECRET", "-default-bucket", ""); err != nil {
+	if _, _, err := runCLI(t, "account", "add", "minio", "-secret-key", "env:SCC_TEST_SECRET", "-default-bucket", ""); err != nil {
 		t.Fatal(err)
 	}
 	if a = stored(t); a.SecretKey != "env:SCC_TEST_SECRET" || a.DefaultBucket != "" || !a.PathStyle {
@@ -58,21 +58,21 @@ func TestAccountUpdateKeepsUntouchedOptions(t *testing.T) {
 	}
 
 	// A new endpoint resets the path-style default unless -path-style is set.
-	if _, _, err := runCLI(t, "accounts", "add", "minio", "-endpoint", "https://s3.example.com", "-path-style=false"); err != nil {
+	if _, _, err := runCLI(t, "account", "add", "minio", "-endpoint", "https://s3.example.com", "-path-style=false"); err != nil {
 		t.Fatal(err)
 	}
 	if a = stored(t); a.PathStyle || a.Endpoint != "https://s3.example.com" || a.Region != "eu-west-1" {
 		t.Fatalf("endpoint update = %+v", a)
 	}
 	// An explicit -path-style wins on its own.
-	if _, _, err := runCLI(t, "accounts", "add", "minio", "-path-style"); err != nil {
+	if _, _, err := runCLI(t, "account", "add", "minio", "-path-style"); err != nil {
 		t.Fatal(err)
 	}
 	if a = stored(t); !a.PathStyle {
 		t.Fatalf("-path-style was ignored: %+v", a)
 	}
 	// Clearing the endpoint switches back to AWS and its virtual-host style.
-	if _, _, err := runCLI(t, "accounts", "add", "minio", "-endpoint", ""); err != nil {
+	if _, _, err := runCLI(t, "account", "add", "minio", "-endpoint", ""); err != nil {
 		t.Fatal(err)
 	}
 	if a = stored(t); a.PathStyle || a.Endpoint != "" || a.AccessKey != "AK" {
@@ -84,7 +84,7 @@ func TestAccountAddRejectsUnusableEndpoint(t *testing.T) {
 	t.Setenv("SCC_CONFIG", filepath.Join(t.TempDir(), "config.yaml"))
 	t.Setenv("SCC_TEST_ENDPOINT", "http://127.0.0.1:9000")
 	for _, endpoint := range []string{"127.0.0.1:9000", "ftp://example.com", "http://", "s3.example.com"} {
-		_, _, err := runCLI(t, "accounts", "add", "minio", "-endpoint", endpoint, "-access-key", "k", "-secret-key", "s")
+		_, _, err := runCLI(t, "account", "add", "minio", "-endpoint", endpoint, "-access-key", "k", "-secret-key", "s")
 		var usage *UsageError
 		if err == nil || !errors.As(err, &usage) || !strings.Contains(err.Error(), "http:// or https://") {
 			t.Errorf("-endpoint %q: error = %v", endpoint, err)
@@ -94,7 +94,7 @@ func TestAccountAddRejectsUnusableEndpoint(t *testing.T) {
 		t.Fatalf("a rejected endpoint was stored: %+v, %v", cfg.Accounts, err)
 	}
 	// A reference is resolved when the account is used, so it is accepted as is.
-	if _, _, err := runCLI(t, "accounts", "add", "minio", "-endpoint", "env:SCC_TEST_ENDPOINT", "-access-key", "k", "-secret-key", "s"); err != nil {
+	if _, _, err := runCLI(t, "account", "add", "minio", "-endpoint", "env:SCC_TEST_ENDPOINT", "-access-key", "k", "-secret-key", "s"); err != nil {
 		t.Fatalf("env: endpoint rejected: %v", err)
 	}
 }
@@ -142,12 +142,14 @@ func TestUsageErrorsAreDistinguishableFromFailures(t *testing.T) {
 		{"lb", "minio://data"},
 		{"ls", "minio"},
 		{"ls", "minio://"},
-		{"use", "minio:/bucket/key"},
+		{"account", "use", "minio:/bucket/key"},
+		{"account", "use"},
+		{"use", "minio://data"},
 		{"cat", "minio:"},
-		{"accounts"},
-		{"accounts", "nope"},
-		{"accounts", "add", "-access-key", "k"},
-		{"accounts", "rm", "extra", "more"},
+		{"account"},
+		{"account", "nope"},
+		{"account", "add", "-access-key", "k"},
+		{"account", "rm", "extra", "more"},
 		{"web", "unexpected"},
 	} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {

@@ -14,18 +14,20 @@ import (
 
 var accountAddValueFlags = []string{"endpoint", "region", "access-key", "secret-key", "default-bucket"}
 
-func accountsCmd(args []string) error {
+func accountCmd(args []string) error {
 	if len(args) == 0 {
-		return usagef("usage: scc accounts <add|list|rm>")
+		return usagef("usage: scc account <add|list|rm|use>")
 	}
 	command, want := "", 0
 	switch args[0] {
 	case "add":
-		return accountsAdd(args[1:])
+		return accountAdd(args[1:])
+	case "use":
+		return accountUse(args[1:])
 	case "list", "ls":
-		command = "accounts list"
+		command = "account list"
 	case "rm", "remove":
-		command, want = "accounts rm", 1
+		command, want = "account rm", 1
 	default:
 		return usagef("unknown subcommand %q", args[0])
 	}
@@ -46,7 +48,7 @@ func accountsCmd(args []string) error {
 		return err
 	}
 	if want == 0 {
-		return accountsList(cfg)
+		return accountList(cfg)
 	}
 	name := fs.Arg(0)
 	if !cfg.Remove(name) {
@@ -59,8 +61,8 @@ func accountsCmd(args []string) error {
 	return nil
 }
 
-func accountsAdd(args []string) error {
-	fs := flag.NewFlagSet("accounts add", flag.ContinueOnError)
+func accountAdd(args []string) error {
+	fs := flag.NewFlagSet("account add", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	endpoint := fs.String("endpoint", "", "S3 endpoint URL")
 	region := fs.String("region", "us-east-1", "region")
@@ -68,11 +70,11 @@ func accountsAdd(args []string) error {
 	sk := fs.String("secret-key", "", "secret access key")
 	pathStyle := fs.Bool("path-style", false, "use path-style addressing")
 	defBucket := fs.String("default-bucket", "", "default bucket")
-	if err := parseCommandFlags(fs, "accounts add", args, accountAddValueFlags...); err != nil {
+	if err := parseCommandFlags(fs, "account add", args, accountAddValueFlags...); err != nil {
 		return err
 	}
 	if fs.NArg() != 1 {
-		return usagef("usage: scc accounts add <name> [flags]")
+		return usagef("usage: scc account add <name> [flags]")
 	}
 	name := fs.Arg(0)
 	if err := config.ValidName(name); err != nil {
@@ -123,6 +125,78 @@ func accountsAdd(args []string) error {
 	return nil
 }
 
+const accountUseUsage = "usage: scc account use <account> <bucket> | <account> --clear"
+
+// accountUse sets the bucket an account's single-slash paths resolve against.
+// "account use acct bucket" sets it and "account use acct --clear" clears it.
+// The path forms "acct://bucket" and "acct:" do the same.
+func accountUse(args []string) error {
+	fs := flag.NewFlagSet("account use", flag.ContinueOnError)
+	fs.SetOutput(io.Discard)
+	clearDefault := fs.Bool("clear", false, "clear the default bucket")
+	if err := parseCommandFlags(fs, "account use", args); err != nil {
+		return err
+	}
+	name, bucket, err := useArgs(fs.Args(), *clearDefault)
+	if err != nil {
+		return err
+	}
+	cfg, err := config.Load()
+	if err != nil {
+		return err
+	}
+	if err := cfg.SetDefaultBucket(name, bucket); err != nil {
+		return err
+	}
+	if err := cfg.Save(); err != nil {
+		return err
+	}
+	if bucket == "" {
+		fmt.Printf("cleared default bucket for %q\n", name)
+		return nil
+	}
+	fmt.Printf("default bucket for %q is now %q\n", name, bucket)
+	return nil
+}
+
+// useArgs reads the account and the bucket from account use's positionals.
+// An empty bucket means clear the default.
+func useArgs(args []string, clearDefault bool) (name, bucket string, err error) {
+	if clearDefault {
+		if len(args) != 1 {
+			return "", "", usagef("--clear takes only the account: scc account use <account> --clear")
+		}
+		name, err := accountArg(args[0])
+		return name, "", err
+	}
+	switch len(args) {
+	case 2:
+		name, ok := bareAccountName(args[0])
+		if !ok {
+			return "", "", usagef("expected <account> <bucket>, got %q %q", args[0], args[1])
+		}
+		// A bucket name never holds ':' or '/'; either one means a path was
+		// given where the bare name belongs.
+		if args[1] == "" || strings.ContainsAny(args[1], ":/") {
+			return "", "", usagef("expected a bucket name, got %q", args[1])
+		}
+		return name, args[1], nil
+	case 1:
+		if name, ok := bareAccountName(args[0]); ok {
+			return "", "", usagef("account use needs a bucket: scc account use %s <bucket>, or scc account use %s --clear", name, name)
+		}
+		t, err := parseTarget(args[0])
+		if err != nil {
+			return "", "", err
+		}
+		if t.key != "" {
+			return "", "", usagef("expected <account>://bucket, got %q", args[0])
+		}
+		return t.acct, t.bucket, nil
+	}
+	return "", "", usagef("%s", accountUseUsage)
+}
+
 // validEndpoint rejects endpoints the SDK cannot use before they are stored,
 // so a typo does not surface later as an obscure request error.
 func validEndpoint(raw string) error {
@@ -136,9 +210,9 @@ func validEndpoint(raw string) error {
 	return nil
 }
 
-func accountsList(cfg *config.Config) error {
+func accountList(cfg *config.Config) error {
 	if len(cfg.Accounts) == 0 {
-		fmt.Printf("no accounts yet, add one:\n  scc accounts add local -endpoint http://127.0.0.1:9000 -access-key .. -secret-key ..\n")
+		fmt.Printf("no accounts yet, add one:\n  scc account add local -endpoint http://127.0.0.1:9000 -access-key .. -secret-key ..\n")
 		return nil
 	}
 	w := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)

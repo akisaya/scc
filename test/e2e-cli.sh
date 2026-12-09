@@ -21,12 +21,12 @@ AK=${SCC_TEST_KEY:-testkey}
 SK=${SCC_TEST_SECRET:-testsecret123}
 B=bucket$RANDOM
 
-"$BIN" accounts add local -endpoint "$ENDPOINT" -access-key "$AK" -secret-key "$SK" -default-bucket "$B" >/dev/null || fail=$((fail+1))
-"$BIN" accounts add plain -endpoint "$ENDPOINT" -access-key "$AK" -secret-key "$SK" >/dev/null || fail=$((fail+1))
+"$BIN" account add local -endpoint "$ENDPOINT" -access-key "$AK" -secret-key "$SK" -default-bucket "$B" >/dev/null || fail=$((fail+1))
+"$BIN" account add plain -endpoint "$ENDPOINT" -access-key "$AK" -secret-key "$SK" >/dev/null || fail=$((fail+1))
 check "accounts file is 0600" "1" "$(find "$SCC_CONFIG" -maxdepth 0 -perm 600 | wc -l | tr -d ' ')"
-check "accounts list" "2" "$("$BIN" accounts list | grep -cE '^(local|plain)')"
-check "account removal rejects extra arguments" "1" "$("$BIN" accounts rm plain local 2>&1 | grep -c 'usage: scc accounts rm')"
-check "invalid removal leaves both accounts" "2" "$("$BIN" accounts list | grep -cE '^(local|plain)')"
+check "account list" "2" "$("$BIN" account list | grep -cE '^(local|plain)')"
+check "account removal rejects extra arguments" "1" "$("$BIN" account rm plain local 2>&1 | grep -c 'usage: scc account rm')"
+check "invalid removal leaves both accounts" "2" "$("$BIN" account list | grep -cE '^(local|plain)')"
 
 "$BIN" mb "local://$B" || fail=$((fail+1))
 check "lb" "1" "$("$BIN" lb local | grep -c "^$B$")"
@@ -69,13 +69,13 @@ check "mb still names a bucket" "1" "$("$BIN" lb local | grep -c "^$B2$")"
 check "explicit bucket reachable despite the default" "hello scc" "$("$BIN" cat "local://$B2/cross.txt")"
 check "explicit form leaves the default alone" "hello scc" "$("$BIN" cat "local:/docs/a.txt")"
 "$BIN" rm "local://$B2/cross.txt" >/dev/null
-"$BIN" use "local://$B2" >/dev/null
+"$BIN" account use "local://$B2" >/dev/null
 "$BIN" cp "$T/a.txt" "local:/only-here.txt" >/dev/null
 check "paths follow the switched default" "hello scc" "$("$BIN" cat "local:/only-here.txt")"
 "$BIN" rm "local:/only-here.txt" >/dev/null
 "$BIN" rb "local://$B2" >/dev/null || fail=$((fail+1))
-"$BIN" use "local://$B" >/dev/null
-check "use restores the default" "hello scc" "$("$BIN" cat "local:/docs/a.txt")"
+"$BIN" acct use local "$B" >/dev/null
+check "acct use restores the default" "hello scc" "$("$BIN" cat "local:/docs/a.txt")"
 
 "$BIN" cp "$T/a.txt" "local:/docs/b.md" >/dev/null
 "$BIN" cp "$T/a.txt" "local:/docs/c.txt" >/dev/null
@@ -164,7 +164,7 @@ check "prefix download reports local conflicts" "1" \
   "$("$BIN" cp -p -r local:/semantics/abc "$T/conflict" 2>&1 | grep -c 'file/directory conflict')"
 check "conflict checked before downloading" "0" "$(find "$T/conflict" -type f | wc -l | tr -d ' ')"
 check "get help" "1" "$("$BIN" get --help | grep -c 'usage: scc get')"
-check "nested account help" "1" "$("$BIN" help accounts add | grep -c 'usage: scc accounts add')"
+check "nested account help" "1" "$("$BIN" help account add | grep -c 'usage: scc account add')"
 check "rm preview exact directory" "2" "$("$BIN" rm -r --dry-run local:/semantics/docs | grep -c '^would delete')"
 check "rm preview leaves data intact" "hello scc" "$("$BIN" cat local:/semantics/docs/a.txt)"
 "$BIN" rm -r local:/semantics/docs >/dev/null || fail=$((fail+1))
@@ -185,8 +185,8 @@ check "rm -r prefix" "0" "$("$BIN" ls "local:/" | grep -c 'tree/')"
 "$BIN" rb "local://$B" || fail=$((fail+1))
 check "bucket removed" "0" "$("$BIN" lb local | grep -c "^$B$")"
 
-"$BIN" accounts rm local >/dev/null
-check "accounts rm" "0" "$(grep -c 'name: local' "$SCC_CONFIG")"
+"$BIN" account rm local >/dev/null
+check "account rm" "0" "$(grep -c 'name: local' "$SCC_CONFIG")"
 
 echo "---"
 [ "$fail" -eq 0 ] && echo "ALL PASS" || echo "$fail FAILED"

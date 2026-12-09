@@ -59,12 +59,12 @@ go build .          # -> ./scc
 
 ```bash
 # 自定义 endpoint 会自动启用 path-style 寻址，适合自建 MinIO / Ceph
-scc accounts add minio \
+scc account add minio \
   -endpoint http://127.0.0.1:9000 \
   -access-key minioadmin -secret-key minioadmin \
   -default-bucket data
 
-scc accounts list     # 不会输出 secret
+scc account list      # 不会输出 secret
 scc ls minio:         # 默认桶根目录
 scc web               # 网页界面
 ```
@@ -95,9 +95,9 @@ scc <command> [args]
 
 | 命令 | 作用 |
 | --- | --- |
-| `accounts add <name> [flags]` | 添加或更新账号 |
-| `accounts list` / `accounts rm <name>` | 列出账号 / 删除账号 |
-| `use <acct>://bucket` | 把 `bucket` 设为该账号的默认桶（使用 `<acct>:` 清除） |
+| `account add <name> [flags]` | 添加或更新账号；`account` 可简写为 `acct` |
+| `account list` / `account rm <name>` | 列出账号 / 删除账号 |
+| `account use <acct> <bucket>` / `account use <acct> --clear` | 设置 / 清除该账号的默认桶（也可写 `<acct>://bucket` / `<acct>:`） |
 | `ls [-p] [-r] [-n N] <acct>:[/path]` / `<acct>://bucket[/path]` | 列文件或目录；`-p` 按原始前缀匹配，`-r` 展开所有层级，`-n` 限制条数（终端默认 100，`0` 为全部） |
 | `cat <acct>:/key` / `<acct>://bucket/key` | 把对象写到标准输出 |
 | `cp [-p] [-r] [--skip-existing] <src> <dst>` | 本地与 S3 互拷，或 S3 之间拷贝；可跳过已有目标 |
@@ -156,7 +156,7 @@ accounts:
       default_bucket: data
 ```
 
-配置文件路径按顺序确定：`$SCC_CONFIG` → `$XDG_CONFIG_HOME/scc/config.yaml` → `~/.config/scc/config.yaml`，前一项一旦设置就不再往后找（文件尚未创建时同样如此，首次保存会写入该路径）。`scc accounts list` 会输出当前实际使用的路径。请求超时可用 `SCC_TIMEOUT` 调整（默认 60s，`0` 不限时）。字段含义、`env:` 语法与超时细节见 [配置说明](docs/cli.md#配置)。
+配置文件路径按顺序确定：`$SCC_CONFIG` → `$XDG_CONFIG_HOME/scc/config.yaml` → `~/.config/scc/config.yaml`，前一项一旦设置就不再往后找（文件尚未创建时同样如此，首次保存会写入该路径）。`scc account list` 会输出当前实际使用的路径。请求超时可用 `SCC_TIMEOUT` 调整（默认 60s，`0` 不限时）。字段含义、`env:` 语法与超时细节见 [配置说明](docs/cli.md#配置)。
 
 ## 网页界面
 
