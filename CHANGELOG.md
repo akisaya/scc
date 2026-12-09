@@ -6,6 +6,62 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Security
+
+- The web UI sends `X-Frame-Options: SAMEORIGIN`. Without it, any site could
+  frame the UI and steer a click onto delete and then onto the confirmation
+  (clickjacking); the Host check does not help there, since the framed page
+  is loaded from 127.0.0.1.
+- `listen` and `token` in the configuration resolve `env:NAME` like every
+  other value, as the docs said. `token: env:SCC_TOKEN` used to set the
+  literal, guessable token "env:SCC_TOKEN" (and so also switched the Host
+  check off). A token variable that is set but empty is an error.
+- Without a token, `*.localhost` host names are no longer accepted, only
+  `localhost` itself: not every browser resolves those names on its own.
+- A `?token=` holding `;` or a bad escape is redacted from the log too.
+
+### Fixed
+
+- Web: select-all while a folder was loading picked up the rows of the folder
+  being left, and the batch delete then removed those. The selection now only
+  holds keys of the listing on screen, and select-all waits for the listing.
+- Web: uploads of more than 200 new files check every target for an existing
+  object, 200 per request, instead of overwriting files past the first 200;
+  a "检查同名文件" card shows while they are checked, and the server runs the
+  checks eight at a time.
+- `get -r` on macOS and Windows reports keys that differ only in case
+  (`A.txt`, `a.txt`) as a conflict before downloading, instead of letting one
+  file silently replace the other.
+- `cp -r` of a directory onto itself is a usage error, like the single-object
+  case.
+- `rm -r` and the web folder delete give the permission hint again when the
+  service refuses some objects; 0.16.0 lost it.
+- Web: error headlines no longer take a cause from a file name: a refused
+  upload of `timeout.log` is not "endpoint 没有响应".
+- Web: saving an account whose default bucket is `env:B` opens the resolved
+  bucket.
+- Web: an upload, delete, rename or new folder that finishes after the user
+  moved elsewhere no longer reloads the folder they moved to, which dropped
+  their selection and every page after the first.
+- Web: sorting or filtering while a folder loads waits for the listing
+  instead of showing it as empty; 加载更多 keeps keyboard focus; a failed text
+  preview shows the server's reason.
+- Web API: `limit` above 1000 is capped at 1000 instead of falling back to 200.
+- `scc account use acct://` with the bucket left out is a usage error instead
+  of clearing the default bucket; clearing is `acct:` or `--clear`.
+- install.sh only warns that another copy takes precedence when one does.
+
+### Changed
+
+- A failed multi-file transfer names the object it stopped at and how many
+  files it did not get to.
+- A directory without `-r` exits with status 1 for `rm` and `put` too, as
+  `get` and `cp` already did, and an account without a default bucket gets the
+  same message and status from every command: both depend on what is stored,
+  not on the command line.
+- Upload progress over plain http measures its speed from the actual send,
+  not from the signing pass that reads the file first.
+
 ## [0.16.0] - 2026-12-09
 
 ### Security

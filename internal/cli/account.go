@@ -193,6 +193,11 @@ func useArgs(args []string, clearDefault bool) (name, bucket string, err error) 
 		if t.key != "" {
 			return "", "", usagef("expected <account>://bucket, got %q", args[0])
 		}
+		// "acct://" with the bucket left out is a slip, not a request to clear;
+		// clearing is spelled "acct:" or --clear.
+		if t.explicit && t.bucket == "" {
+			return "", "", usagef("%q names no bucket; to clear the default, use scc account use %s --clear", args[0], t.acct)
+		}
 		return t.acct, t.bucket, nil
 	}
 	return "", "", usagef("%s", accountUseUsage)

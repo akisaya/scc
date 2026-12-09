@@ -98,8 +98,9 @@ export function preview(key, stepping) {
     const big = obj && obj.size > TEXT_PREVIEW_BYTES;
     const opts = big ? { headers: { Range: `bytes=0-${TEXT_PREVIEW_BYTES - 1}` } } : {};
     fetch(rawUrl(key), opts)
-      .then((r) => {
-        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+      .then(async (r) => {
+        // the server's last line is its hint, the line a user can act on
+        if (!r.ok) throw new Error((await r.text()).trim().split("\n").pop() || `HTTP ${r.status}`);
         return r.text();
       })
       .then((t) => {

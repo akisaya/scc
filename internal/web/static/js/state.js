@@ -11,6 +11,7 @@ export const state = {
   objects: [],
   visible: [],
   cursor: "",
+  loading: false, // the first page of a new listing is on its way
   filter: "",
   // col === "" means the untouched server order (S3 key order), which is the
   // default view; see the header click cycle in table.js.

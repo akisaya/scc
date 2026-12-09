@@ -20,6 +20,7 @@ import (
 	"path"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"time"
 
@@ -141,8 +142,9 @@ func hostAllowed(host, listenHost string) bool {
 		return false
 	case net.ParseIP(host) != nil:
 		return true
-	case host == "localhost", strings.HasSuffix(host, ".localhost"):
-		// Browsers resolve *.localhost to the loopback address themselves.
+	case host == "localhost":
+		// Not "*.localhost": not every browser resolves those names itself,
+		// and one that asks DNS can be answered with a rebinding address.
 		return true
 	}
 	return listenHost != "" && strings.EqualFold(host, strings.TrimSuffix(listenHost, "."))
@@ -177,15 +179,21 @@ func logRequests(next http.Handler) http.Handler {
 	})
 }
 
-// loggedURI is the request URI with the token, if any, taken out.
+// loggedURI is the request URI with the token, if any, taken out. The raw
+// query is rewritten pair by pair: parsing it would drop a pair it rejects
+// (one holding ';' or a bad escape) and so leave such a token in the log.
 func loggedURI(u *url.URL) string {
-	q := u.Query()
-	if !q.Has("token") {
+	if u.RawQuery == "" {
 		return u.RequestURI()
 	}
-	q.Set("token", "REDACTED")
+	pairs := strings.Split(u.RawQuery, "&")
+	for i, p := range pairs {
+		if name, _, _ := strings.Cut(p, "="); name == "token" {
+			pairs[i] = "token=REDACTED"
+		}
+	}
 	redacted := *u
-	redacted.RawQuery = q.Encode()
+	redacted.RawQuery = strings.Join(pairs, "&")
 	return redacted.RequestURI()
 }
 
@@ -207,10 +215,14 @@ func (r *statusRecorder) Flush() {
 
 // defaultHeaders keeps browsers from serving stale embedded assets after an
 // upgrade, and stops one from second-guessing a Content-Type this server chose.
+// No other site may frame the UI: inside a frame on a hostile page, a user can
+// be steered into clicking delete and then confirming it (clickjacking). The
+// UI's own PDF preview is a same-origin frame, which stays allowed.
 func defaultHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "no-store")
 		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("X-Frame-Options", "SAMEORIGIN")
 		next.ServeHTTP(w, r)
 	})
 }
@@ -470,8 +482,8 @@ func handleList(w http.ResponseWriter, r *http.Request) {
 
 	// One page at a time: the UI asks for the next page by handing back next_cursor.
 	limit := int32(200)
-	if v, err := strconv.Atoi(q.Get("limit")); err == nil && v > 0 && v <= 1000 {
-		limit = int32(v)
+	if v, err := strconv.Atoi(q.Get("limit")); err == nil && v > 0 {
+		limit = int32(min(v, 1000)) // S3 returns at most 1000 keys a page anyway
 	}
 	l, err := c.ListPage(r.Context(), bucket, prefix, recursive, limit, q.Get("cursor"))
 	if err != nil {
@@ -645,24 +657,40 @@ func handleStat(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, err)
 		return
 	}
-	existing := make([]string, 0, len(body.Keys))
-	for _, key := range body.Keys {
+	// The checks run a few at a time: one after another, 200 of them against a
+	// remote endpoint keep an upload waiting for tens of seconds.
+	found := make([]bool, len(body.Keys))
+	errs := make([]error, len(body.Keys))
+	sem := make(chan struct{}, statWorkers)
+	var wg sync.WaitGroup
+	for i, key := range body.Keys {
 		if key == "" {
 			continue
 		}
-		// Without ListBucket permission S3 answers a HEAD for a missing key with
-		// 403 rather than 404; Exists falls back to listing for that case.
-		found, err := c.Exists(r.Context(), body.Bucket, key)
-		if err != nil {
-			writeErr(w, err)
+		wg.Add(1)
+		sem <- struct{}{}
+		go func() {
+			defer func() { <-sem; wg.Done() }()
+			// Without ListBucket permission S3 answers a HEAD for a missing key
+			// with 403 rather than 404; Exists falls back to listing for that.
+			found[i], errs[i] = c.Exists(r.Context(), body.Bucket, key)
+		}()
+	}
+	wg.Wait()
+	existing := make([]string, 0, len(body.Keys))
+	for i, key := range body.Keys {
+		if errs[i] != nil {
+			writeErr(w, errs[i])
 			return
 		}
-		if found {
+		if found[i] {
 			existing = append(existing, key)
 		}
 	}
 	writeJSON(w, map[string]any{"existing": existing})
 }
+
+const statWorkers = 8
 
 // statLimit caps one stat call so a huge drag-and-drop cannot turn into an
 // unbounded number of HEAD requests.

@@ -27,7 +27,10 @@ func rmCmd(args []string) error {
 	if err != nil {
 		return err
 	}
-	if t.bucket == "" || t.key == "" {
+	if t.bucket == "" {
+		return noBucket(fs.Arg(0), t)
+	}
+	if t.key == "" {
 		return usagef("rm needs a file, directory or non-empty prefix; refusing to delete a whole bucket")
 	}
 	selected, err := resolveSource(t.key, *prefixMode, func() (s3x.Object, error) {
@@ -49,7 +52,7 @@ func rmCmd(args []string) error {
 			return err
 		}
 		if !*prefixMode && !*recursive {
-			return usagef("%q is a directory; pass -r to delete its contents", fs.Arg(0))
+			return fmt.Errorf("%q is a directory; pass -r to delete its contents", fs.Arg(0))
 		}
 		objects = l.Objects
 		if l.FolderMarker != nil {

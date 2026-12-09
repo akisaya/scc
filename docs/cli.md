@@ -137,7 +137,7 @@ scc help account add
 
 查看帮助不需要读取配置或连接 S3，成功时退出码为 `0`。参数后的 `--` 表示后面的内容按路径参数处理，不再识别选项。
 
-退出码一共四种：`0` 成功；`1` 操作失败（路径不存在、权限不足、传输中断等）；`2` 命令行本身写错了（未知命令、未知选项、参数数量不对），stderr 会提示对应的 `scc help <command>`；`130` 被 Ctrl-C 中断。
+退出码一共四种：`0` 成功；`1` 操作失败（路径不存在、权限不足、传输中断，以及取决于存储内容或配置的情况，比如目录没加 `-r`、账号没有默认桶）；`2` 命令行本身写错了（未知命令、未知选项、参数数量不对），stderr 会提示对应的 `scc help <command>`；`130` 被 Ctrl-C 中断。
 
 出错时 stderr 第一行是 `scc: <原因>`。S3 返回的错误会压缩成 `操作: 错误码: 说明 (HTTP 状态, request ID ...)`，例如 `GetObject: NoSuchKey: The specified key does not exist. (HTTP 404, request ID ...)`；能判断原因时，第二行 `hint:` 给出处理建议。建议只按错误类型和 S3 错误码判断，不会因为路径里恰好有 `timeout`、`certificate` 这样的词而给出错误的提示。
 
@@ -205,9 +205,9 @@ scc ls -r minio:/reports/ -n 0
 ```
 
 ```text
-reports/models/run.bin
-reports/weights/model.bin
-reports/README.md
+12.0M  2026-11-05 10:20  reports/README.md
+1.2G   2026-11-04 18:02  reports/models/run.bin
+800.0M 2026-11-04 18:05  reports/weights/model.bin
 ```
 
 显式加 `-p` 后，输入原样作为 S3 `ListObjectsV2` 的 `Prefix`，不补 `/`，也不优先选择同名文件。不带 `-r` 时设置 `Delimiter=/`，更深的匹配对象由 S3 归并成最近一层目录；加 `-r` 时不设置 `Delimiter`，直接列出所有匹配对象：
@@ -286,7 +286,7 @@ scc cp -r minio:/reports/2025/ ./downloads/reports-2025
 scc cp minio:/a.txt minio://data/b.txt
 ```
 
-普通 `cp` 只操作一个精确对象或本地文件，给目录源需要加 `-r`。完整文件源带 `-r` 时仍只复制该文件。目标为 S3 路径且 key 为空或以 `/` 结尾时，会把源文件 basename 拼到目标路径；本地目标是已有目录或以路径分隔符结尾时也一样。例如 `scc cp minio:/reports/q4.pdf ./downloads/` 会写成 `downloads/q4.pdf`。S3 目标没写结尾 `/`、但这个名字已经是一个目录（下面有对象）时，文件同样放进目录，和本地 `cp` 一样：`scc put q4.pdf minio:/reports` 写成 `reports/q4.pdf`，而不是新建一个与目录同名、会把目录在 `ls` 里挡住的对象 `reports`。同名对象已经存在时仍覆盖该对象（与 `ls`、`get`、`rm` 中文件优先的规则一致）；目标名字还不存在时按原样作为 key。源和目标是同一个对象时直接报错。
+普通 `cp` 只操作一个精确对象或本地文件，给目录源需要加 `-r`。完整文件源带 `-r` 时仍只复制该文件。目标为 S3 路径且 key 为空或以 `/` 结尾时，会把源文件 basename 拼到目标路径；本地目标是已有目录或以路径分隔符结尾时也一样。例如 `scc cp minio:/reports/q4.pdf ./downloads/` 会写成 `downloads/q4.pdf`。S3 目标没写结尾 `/`、但这个名字已经是一个目录（下面有对象）时，文件同样放进目录，和本地 `cp` 一样：`scc put q4.pdf minio:/reports` 写成 `reports/q4.pdf`，而不是新建一个与目录同名、会把目录在 `ls` 里挡住的对象 `reports`。同名对象已经存在时仍覆盖该对象（与 `ls`、`get`、`rm` 中文件优先的规则一致）；目标名字还不存在时按原样作为 key。源和目标是同一个对象时直接报错，`cp -r` 把目录复制到它自己也一样。
 
 以 S3 为源时，`cp` 和 `ls` 使用同样的文件、目录识别规则。`cp -r` 自动给目录源补 `/`，不会匹配到同前缀的其他目录：
 
@@ -353,6 +353,8 @@ scc put -r --skip-existing ./assets minio:/backup/
 按 Ctrl-C 会取消当前传输并清理未完成的 `.scc-download-*.part` 临时文件，已经下载完的文件保留，退出码为 `130`；连按两次会立即退出。
 
 结束时在 stderr 汇报成功文件数、总大小和跳过数量，例如 `downloaded 12 file(s), 8.2M; skipped 3`；还没传完任何文件就失败时只报错误，不输出全为 0 的摘要。成功的源和目标映射仍写入 stdout。prefix 仅匹配到子目录而没有直接文件时，会提示使用 `-r`；递归下载一个空目录时提示 `empty directory`。
+
+递归传输中途失败时，错误会指出停在哪个文件，以及还有多少个文件没有传。macOS（默认）和 Windows 的文件系统不区分大小写，`A.txt` 和 `a.txt` 在本地是同一个文件；递归下载遇到这种只差大小写的 key 时，会在下载前报冲突，不会让后一个悄悄覆盖前一个。
 
 本地下载先写入目标目录中的临时文件，完整接收、检查长度并关闭文件后再替换最终文件；失败时保留已有目标并清理临时文件。替换已有普通文件时保留它的权限，新文件默认仅当前用户可读写。
 
@@ -454,7 +456,7 @@ accounts:
 
 环境变量指向的文件还不存在也没关系：这个路径就是配置文件的路径，首次保存会创建它。
 
-`scc account list` 会输出当前实际使用的路径。任何字符串值都可以写成 `env:NAME`，使用时从环境变量读取；引用的环境变量没有设置时会直接报错，并指出是哪个字段引用了哪个变量，而不是悄悄当成空值。
+`scc account list` 会输出当前实际使用的路径。任何字符串值（包括 `listen` 和 `token`）都可以写成 `env:NAME`，使用时从环境变量读取；引用的环境变量没有设置时会直接报错，并指出是哪个字段引用了哪个变量，而不是悄悄当成空值。`token` 引用的变量设置了但为空时同样报错，因为空 token 等于关闭认证。
 
 ### 超时
 

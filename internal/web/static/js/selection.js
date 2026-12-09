@@ -3,7 +3,7 @@
 import { $ } from "./dom.js";
 import { state } from "./state.js";
 import { base } from "./format.js";
-import { api, here, rawUrl } from "./api.js";
+import { api, here, isHere, rawUrl } from "./api.js";
 import { hideBar, showBar, flash } from "./toast.js";
 import { askConfirm } from "./dialogs.js";
 import { load } from "./browse.js";
@@ -11,7 +11,8 @@ import { render } from "./table.js";
 
 export function initSelection() {
   $("#checkall").onchange = (ev) => {
-    if (!state.acct || !state.bucket) return;
+    // while a folder loads, the rows on screen belong to the one being left
+    if (!state.acct || !state.bucket || state.loading) return;
     const on = ev.target.checked;
     for (const key of state.visible) {
       if (on) state.selected.add(key);
@@ -73,7 +74,9 @@ export function initSelection() {
     hideBar();
     if (fail) flash(`已删除 ${ok} 项，${fail} 项失败\n${firstErr}`, true);
     else flash(`已删除 ${ok} 项`);
-    state.selected.clear();
-    load();
+    if (isHere(loc)) {
+      state.selected.clear();
+      load();
+    }
   };
 }

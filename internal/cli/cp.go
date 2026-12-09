@@ -10,6 +10,7 @@ import (
 	"os"
 	"path"
 	"path/filepath"
+	"runtime"
 	"strings"
 
 	"github.com/akisaya/scc/internal/s3x"
@@ -49,7 +50,7 @@ func cpS3ToLocal(src, dst string, recursive, prefixMode, skipExisting bool) (err
 		return err
 	}
 	if t.bucket == "" {
-		return usagef("source needs a bucket; specify <account>://bucket or configure a default bucket")
+		return noBucket(src, t)
 	}
 	ctx := ctx()
 	// HEAD shares the permission used by GET, so copying a file needs no listing access.
@@ -93,12 +94,14 @@ func cpS3ToLocal(src, dst string, recursive, prefixMode, skipExisting bool) (err
 	if len(targets) == 0 {
 		noFilesSelected(src, l, prefixMode)
 	}
+	tried := 0
 	for _, o := range l.Objects {
 		if strings.HasSuffix(o.Key, "/") {
 			continue
 		}
+		tried++
 		if err := download(ctx, c, t.bucket, o, targets[o.Key], skipExisting, progress); err != nil {
-			return err
+			return transferFailed(fullKey(t, o.Key), err, len(targets)-tried)
 		}
 	}
 	return nil
@@ -128,10 +131,10 @@ func downloadTargets(objects []s3x.Object, base, dst string) (map[string]string,
 			return nil, fmt.Errorf("object %q cannot be mapped inside destination %q", o.Key, dst)
 		}
 		target := filepath.Join(dst, rel)
-		if other, ok := keys[target]; ok {
-			return nil, fmt.Errorf("objects %q and %q map to the same local path", other, o.Key)
+		if other, ok := keys[foldPath(target)]; ok {
+			return nil, fmt.Errorf("objects %q and %q map to the same local path%s", other, o.Key, caseNote(other, o.Key))
 		}
-		targets[o.Key], keys[target] = target, o.Key
+		targets[o.Key], keys[foldPath(target)] = target, o.Key
 	}
 	for _, o := range objects {
 		target, ok := targets[o.Key]
@@ -139,7 +142,7 @@ func downloadTargets(objects []s3x.Object, base, dst string) (map[string]string,
 			continue
 		}
 		for dir := filepath.Dir(target); ; dir = filepath.Dir(dir) {
-			if other, ok := keys[dir]; ok {
+			if other, ok := keys[foldPath(dir)]; ok {
 				return nil, fmt.Errorf("local file/directory conflict between objects %q and %q", other, o.Key)
 			}
 			if dir == filepath.Dir(dir) {
@@ -190,7 +193,7 @@ func cpLocalToS3(src, dst string, recursive, skipExisting bool) (err error) {
 		return err
 	}
 	if t.bucket == "" {
-		return usagef("destination needs a bucket")
+		return noBucket(dst, t)
 	}
 	ctx := ctx()
 
@@ -213,7 +216,7 @@ func cpLocalToS3(src, dst string, recursive, skipExisting bool) (err error) {
 		return upload(ctx, c, t.bucket, key, src, skipExisting, progress)
 	}
 	if !recursive {
-		return usagef("%s is a directory, pass -r", src)
+		return fmt.Errorf("%s is a directory; pass -r to upload its contents", src)
 	}
 	type job struct {
 		path, key string
@@ -251,9 +254,9 @@ func cpLocalToS3(src, dst string, recursive, skipExisting bool) (err error) {
 	}
 	progress := newTransfer("uploaded", len(jobs))
 	defer func() { progress.finish(err) }()
-	for _, job := range jobs {
+	for i, job := range jobs {
 		if err := upload(ctx, c, t.bucket, job.key, job.path, skipExisting, progress); err != nil {
-			return err
+			return transferFailed(job.path, err, len(jobs)-i-1)
 		}
 	}
 	return nil
@@ -301,8 +304,11 @@ func cpS3ToS3(src, dst string, recursive, prefixMode, skipExisting bool) (err er
 	if err != nil {
 		return err
 	}
-	if st.bucket == "" || dt.bucket == "" {
-		return usagef("source and destination both need a bucket")
+	if st.bucket == "" {
+		return noBucket(src, st)
+	}
+	if dt.bucket == "" {
+		return noBucket(dst, dt)
 	}
 	if st.acct != dt.acct {
 		return errors.New("cross-account copy is not supported; download and upload instead")
@@ -349,19 +355,30 @@ func cpS3ToS3(src, dst string, recursive, prefixMode, skipExisting bool) (err er
 			total++
 		}
 	}
+	// Copying a directory onto itself rewrites every object in place: AWS
+	// rejects each copy, other services report a copy that changed nothing.
+	if dt.bucket == st.bucket {
+		for _, o := range l.Objects {
+			if !strings.HasSuffix(o.Key, "/") && joinKey(dt.key, strings.TrimPrefix(o.Key, base)) == o.Key {
+				return usagef("source and destination are the same objects (%s maps onto itself); copy to another directory", fullKey(st, o.Key))
+			}
+		}
+	}
 	progress := newTransfer("copied", total)
 	defer func() { progress.finish(err) }()
 	if total == 0 {
 		noFilesSelected(src, l, prefixMode)
 	}
+	tried := 0
 	for _, o := range l.Objects {
 		if strings.HasSuffix(o.Key, "/") {
 			continue
 		}
+		tried++
 		rel := strings.TrimPrefix(o.Key, base)
 		key := joinKey(dt.key, rel)
 		if err := copyRemote(ctx, dc, st, dt, o, key, skipExisting, progress); err != nil {
-			return err
+			return transferFailed(fullKey(st, o.Key), err, total-tried)
 		}
 	}
 	return nil
@@ -410,6 +427,37 @@ func copyRemote(ctx context.Context, dc *s3x.Client, src, dst target, object s3x
 	progress.success(src.acct+"://"+src.bucket+"/"+object.Key, dst.acct+"://"+dst.bucket+"/"+key, object.Size)
 	return nil
 }
+
+// foldPath is the form of a local path that the file system compares. macOS
+// (by default) and Windows ignore case, so "A.txt" and "a.txt" are one file
+// there and the second download would silently replace the first.
+func foldPath(p string) string {
+	if caseInsensitiveFS {
+		return strings.ToLower(p)
+	}
+	return p
+}
+
+var caseInsensitiveFS = runtime.GOOS == "darwin" || runtime.GOOS == "windows"
+
+func caseNote(a, b string) string {
+	if a != b && strings.EqualFold(a, b) {
+		return " (this file system does not tell upper and lower case apart)"
+	}
+	return ""
+}
+
+// transferFailed names the object a multi-file transfer stopped at and the
+// files it did not get to; the SDK's error alone ("unexpected EOF") says
+// neither.
+func transferFailed(name string, err error, left int) error {
+	if left > 0 {
+		return fmt.Errorf("%s: %w (%d more file(s) not attempted)", name, err, left)
+	}
+	return fmt.Errorf("%s: %w", name, err)
+}
+
+func fullKey(t target, key string) string { return t.acct + "://" + t.bucket + "/" + key }
 
 func joinKey(a, b string) string {
 	a = strings.TrimSuffix(a, "/")

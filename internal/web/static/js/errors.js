@@ -5,7 +5,10 @@ import { el, ICON, icon } from "./dom.js";
 // explainErr names the cause in one line. It returns null for anything it does
 // not recognise so the caller can fall back to the server's own hint.
 export function explainErr(raw) {
-  const t = String(raw).toLowerCase();
+  // Quoted parts are names (keys, accounts) the server repeats back, such as
+  // could not delete "certs/certificate.pem": AccessDenied. They say nothing
+  // about the cause and must not be read as one.
+  const t = String(raw).replace(/"(?:[^"\\]|\\.)*"/g, '""').toLowerCase();
   if (t.includes("connection refused")) return "endpoint 拒绝了连接";
   if (t.includes("no such host")) return "解析不到 endpoint 域名";
   if (t.includes("timeout") || t.includes("deadline")) return "endpoint 没有响应";

@@ -111,6 +111,7 @@ export async function load() {
   crumbs();
   state.prefixes = [];
   state.objects = [];
+  state.visible = [];
   state.cursor = "";
   await fetchPage(false);
 }
@@ -130,6 +131,10 @@ async function fetchPage(append) {
       wrap.classList.add("busy");
     }
     wrap.classList.remove("failed");
+    // Sorting or filtering meanwhile waits for the data instead of drawing an
+    // empty folder, and select-all cannot pick up the rows being left.
+    state.loading = true;
+    $("#checkall").disabled = true;
     const empty = $("#empty");
     empty.hidden = true;
     empty.className = "hint";
@@ -142,12 +147,14 @@ async function fetchPage(append) {
       `/api/b/${encodeURIComponent(state.acct)}/objects/${encodeURIComponent(state.bucket)}?${params}`
     );
     if (seq !== loadSeq) return; // a newer navigation already took over
+    state.loading = false;
     state.prefixes = append ? state.prefixes.concat(data.prefixes || []) : data.prefixes || [];
     state.objects = append ? state.objects.concat(data.objects || []) : data.objects || [];
     state.cursor = data.next_cursor || "";
     render();
   } catch (e) {
     if (seq !== loadSeq) return;
+    state.loading = false;
     wrap.classList.remove("busy");
     wrap.classList.add("failed");
     rows.innerHTML = "";

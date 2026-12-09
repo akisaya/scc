@@ -28,7 +28,7 @@
 - 预览弹窗里用 ←/→ 或标题栏的箭头切换到上一个/下一个文件，顺序与当前列表（含过滤和排序）一致。
 - 窄屏（640px 以下）时侧栏收进左上角的抽屉，面包屑单独占一行。宽度不足 860px 时，大小和修改时间折到文件名下面一行，不再各占一列。
 - 上传和批量删除的进度条与操作提示分开显示，提示最多叠放三条，不会把进行中的进度条顶掉。
-- 上传与重命名在覆盖前会先向服务端确认目标 key 是否存在，目标不在已加载的页里也不会静默覆盖。账号没有列桶权限时，S3 对不存在的 key 的 HEAD 返回 403，服务端会改用列表确认；确认本身失败时界面会先询问，而不是当作不存在直接覆盖。
+- 上传与重命名在覆盖前会先向服务端确认目标 key 是否存在，目标不在已加载的页里也不会静默覆盖。一次上传很多文件时每 200 个一批逐批确认，确认期间进度卡片显示「检查同名文件」。账号没有列桶权限时，S3 对不存在的 key 的 HEAD 返回 403，服务端会改用列表确认；确认本身失败时界面会先询问，而不是当作不存在直接覆盖。
 - 每个 `/api/` 请求都会将状态码和耗时记录到日志中，便于区分浏览器端和服务端的失败。
 - 破坏性操作（删除文件、目录、桶，以及上传或重命名时的覆盖）都会弹出应用内确认框。
 - 默认跟随系统的深色 / 浅色主题；手动切换会保留选择，切回系统当前所用的配色则恢复跟随系统。
@@ -38,7 +38,8 @@
 > [!WARNING]
 > 该服务持有 S3 凭证，因此默认仅绑定回环地址。如需在其他网络接口上暴露，请先在配置中设置 `token`：此后访问界面需先通过 `?token=...` 完成一次认证（写入 30 天有效的 cookie），或使用 `Authorization: Bearer <token>`。服务不提供按用户划分的权限控制，token 仅作为共享密钥使用。
 
-- 未设置 `token` 时，服务只接受 Host 为 IP 地址、`localhost`（含 `*.localhost`）或监听地址主机名的请求，其余返回 `403`。这挡住 DNS rebinding：恶意网页把自己的域名解析到 127.0.0.1 后，请求的 Host 仍是它的域名。设置了 `token` 后不做这项检查，可以用局域网主机名访问。
+- 界面不允许被其他网站用 iframe 嵌入（`X-Frame-Options: SAMEORIGIN`），防止点击劫持：恶意页面把界面叠在自己的内容下面，诱导用户点删除再点确认。
+- 未设置 `token` 时，服务只接受 Host 为 IP 地址、`localhost` 或监听地址主机名的请求，其余返回 `403`。这挡住 DNS rebinding：恶意网页把自己的域名解析到 127.0.0.1 后，请求的 Host 仍是它的域名。`*.localhost` 不在允许之列，因为不是所有浏览器都自己解析这类名字，交给 DNS 解析就可能被 rebinding。设置了 `token` 后不做这项检查，可以用局域网主机名访问。
 - `-addr :8080`、`0.0.0.0:8080` 这类监听所有网卡的地址不算本地；没有 `token` 时启动会打印警告。
 - 对象内容由能写桶的人决定，所以 `/raw/` 的响应一律带 `Content-Security-Policy: sandbox`：HTML、SVG、XML 等仍能显示，但没有脚本，也拿不到本站的源。唯一例外是类型能正常解析的 PDF，因为浏览器在 sandbox 文档里不启动 PDF 阅读器；解析不了的 `Content-Type` 按 `application/octet-stream` 发送。
 - cookie 使用 `SameSite=Lax`，从别的网站点进来的链接也能保持登录；跨站的非导航请求仍不带 cookie。日志里的 `?token=` 会被替换成 `REDACTED`。
@@ -54,7 +55,7 @@
 | `GET` | `/api/b/{acct}/buckets` | 列桶 |
 | `POST` | `/api/b/{acct}/buckets` | 创建桶（`{"name": "..."}`） |
 | `DELETE` | `/api/b/{acct}/buckets/{bucket}` | 删除空桶 |
-| `GET` | `/api/b/{acct}/objects/{bucket}?prefix=&cursor=&limit=&recursive=1` | 列一层或列前缀；`limit` 默认 200、上限 1000，`recursive=1` 展开所有层级，一页返回一个游标（`next_cursor`） |
+| `GET` | `/api/b/{acct}/objects/{bucket}?prefix=&cursor=&limit=&recursive=1` | 列一层或列前缀；`limit` 默认 200，超过 1000 按 1000，`recursive=1` 展开所有层级，一页返回一个游标（`next_cursor`） |
 | `GET` | `/api/b/{acct}/raw/{bucket}/{key}` | 流式读取对象（支持 `Range`、`?download=1`） |
 | `PUT` | `/api/b/{acct}/raw/{bucket}/{key}` | 上传；未带 `Content-Type`（或只给了 `application/octet-stream`）时按 key 的扩展名推断 |
 | `DELETE` | `/api/b/{acct}/raw/{bucket}/{key}` | 删除；`?recursive=1`（或以 `/` 结尾的 key）删除目录 `key/` 及其全部内容，不会波及 `key-old/` 这样的同前缀对象。有对象删不掉时返回错误并指出是哪个 |

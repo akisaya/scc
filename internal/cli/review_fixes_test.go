@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/akisaya/scc/internal/s3x"
 )
 
 // S3 caps a listing page (1000 keys on AWS) below a large -n; ls keeps paging
@@ -125,5 +127,87 @@ func TestAccountAddChecksDefaultBucket(t *testing.T) {
 	}
 	if _, _, err := runCLI(t, "account", "add", "x", "-access-key", "k", "-secret-key", "s", "-default-bucket", "env:BUCKET"); err != nil {
 		t.Errorf("env: reference as -default-bucket = %v", err)
+	}
+}
+
+// On a file system that ignores case, two keys that differ only in case are
+// one local file; the download must refuse before writing either.
+func TestRecursiveGetRefusesCaseOnlyCollisions(t *testing.T) {
+	old := caseInsensitiveFS
+	caseInsensitiveFS = true
+	t.Cleanup(func() { caseInsensitiveFS = old })
+	m := newS3Mock(t, []string{"d/A.txt", "d/a.txt"}, false)
+	out := t.TempDir()
+	_, _, err := runCLI(t, "get", "-r", "local:/d", out)
+	if err == nil || !strings.Contains(err.Error(), "same local path") {
+		t.Fatalf("get -r = %v, want a conflict", err)
+	}
+	if len(m.gets) != 0 {
+		t.Errorf("downloaded %q before refusing", m.gets)
+	}
+}
+
+func TestRecursiveCopyOntoItself(t *testing.T) {
+	m := newS3Mock(t, []string{"d/a", "d/b"}, false)
+	_, _, err := runCLI(t, "cp", "-r", "local:/d", "local:/d")
+	var usage *UsageError
+	if !errors.As(err, &usage) || len(m.writes) != 0 {
+		t.Errorf("cp -r onto itself = %v, writes %q; want a usage error and no copy", err, m.writes)
+	}
+}
+
+func TestFailedRecursiveTransferNamesTheObject(t *testing.T) {
+	m := newS3Mock(t, []string{"d/a", "d/b", "d/c"}, false)
+	m.shortGet = "d/b"
+	_, _, err := runCLI(t, "get", "-r", "local:/d", t.TempDir())
+	if err == nil || !strings.Contains(err.Error(), "local://b/d/b") || !strings.Contains(err.Error(), "1 more file(s) not attempted") {
+		t.Errorf("get -r error = %v, want it to name d/b and the one file left", err)
+	}
+}
+
+// What is stored or configured decides these, so they exit 1 like ls does.
+func TestStateDependentFailuresExitOne(t *testing.T) {
+	m := newS3Mock(t, []string{"docs/a"}, false)
+	dir := t.TempDir()
+	cases := [][]string{
+		{"rm", "local:/docs"},
+		{"put", dir, "local:/x/"},
+	}
+	// an account without a default bucket
+	if _, _, err := runCLI(t, "account", "add", "nob", "-endpoint", m.endpoint, "-access-key", "k", "-secret-key", "s"); err != nil {
+		t.Fatal(err)
+	}
+	src := filepath.Join(dir, "f.txt")
+	os.WriteFile(src, []byte("x"), 0o600)
+	cases = append(cases, []string{"put", src, "nob:"}, []string{"get", "nob:/a", dir}, []string{"rm", "nob:/a"}, []string{"cat", "nob:/a"})
+	for _, args := range cases {
+		_, _, err := runCLI(t, args...)
+		var usage *UsageError
+		if err == nil || errors.As(err, &usage) {
+			t.Errorf("%s = %v, want a non-usage error", strings.Join(args, " "), err)
+		}
+		if strings.HasPrefix(args[len(args)-1], "nob") || (len(args) > 1 && strings.HasPrefix(args[1], "nob")) {
+			if !strings.Contains(err.Error(), "has no default bucket") {
+				t.Errorf("%s = %v, want the no-default-bucket message", strings.Join(args, " "), err)
+			}
+		}
+	}
+}
+
+func TestAccountUseRootIsNotClear(t *testing.T) {
+	newS3Mock(t, nil, false)
+	_, _, err := runCLI(t, "account", "use", "local://")
+	var usage *UsageError
+	if !errors.As(err, &usage) {
+		t.Errorf("account use local:// = %v, want a usage error", err)
+	}
+}
+
+func TestRMPartialFailureKeepsTheHint(t *testing.T) {
+	m := newS3Mock(t, []string{"d/a", "d/b"}, false)
+	m.deleteFailure = "d/b"
+	_, _, err := runCLI(t, "rm", "-r", "local:/d")
+	if err == nil || s3x.Hint(err) == "" {
+		t.Errorf("rm -r with a refused object: error %v, hint %q; want the permissions hint", err, s3x.Hint(err))
 	}
 }

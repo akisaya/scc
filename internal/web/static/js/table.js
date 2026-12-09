@@ -81,7 +81,14 @@ function focusBefore(rows) {
   const at = document.activeElement;
   const tr = rows.contains(at) ? at.closest("tr") : null;
   const rowsBefore = [...rows.querySelectorAll("tr[data-key]")];
-  return { key: tr && tr.dataset.key, index: tr ? rowsBefore.indexOf(tr) : -1, had: !!tr };
+  return {
+    key: tr && tr.dataset.key,
+    index: tr ? rowsBefore.indexOf(tr) : -1,
+    had: !!tr,
+    // 加载更多 sits in a row of its own, which the new rows push down
+    more: !!tr && tr.classList.contains("more"),
+    count: rowsBefore.length,
+  };
 }
 
 function restoreFocus(rows, mark) {
@@ -90,6 +97,13 @@ function restoreFocus(rows, mark) {
   lastWhere = where;
   if (!mark.had) return;
   const all = [...rows.querySelectorAll("tr[data-key]")];
+  if (mark.more && !moved) {
+    // carry on where the new page starts; the button again if nothing came
+    const first = all[mark.count];
+    const next = first ? first.querySelector(".name-link") : rows.querySelector("tr.more button");
+    if (next) next.focus();
+    return;
+  }
   // a new directory starts from its first row; the same one keeps its place
   const tr = moved ? all[0]
     : all.find((r) => r.dataset.key === mark.key) || all[Math.min(mark.index, all.length - 1)];
@@ -98,6 +112,9 @@ function restoreFocus(rows, mark) {
 }
 
 export function render() {
+  // fetchPage renders once the listing arrives; until then the rows of the
+  // folder being left stay as they are
+  if (state.loading) return;
   const rows = $("#rows");
   const mark = focusBefore(rows);
   rows.innerHTML = "";
@@ -110,6 +127,12 @@ export function render() {
   // whatever location is current by the time they are pressed.
   const loc = here();
   state.objectKeys = new Set(state.objects.map((o) => o.key));
+  // The selection only holds keys of this listing. A checkbox ticked on the
+  // rows of the folder being left must not ride along into this one's batch
+  // delete; keys hidden by the filter are still listed and stay selected.
+  for (const k of state.selected) {
+    if (!state.objectKeys.has(k) && !state.prefixes.includes(k)) state.selected.delete(k);
+  }
   state.objectByKey = new Map(state.objects.map((o) => [o.key, o]));
 
   const total = state.prefixes.length + state.objects.length;

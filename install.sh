@@ -306,8 +306,6 @@ fi
 
 # ---------------------------------------------------------------- install
 
-previous=$(command -v "$BIN" 2>/dev/null || true)
-
 if [ -f "$tmp/$BIN" ]; then
 	step "Installing to $dir/$BIN"
 	# Write next to the destination first so the final move is atomic: a
@@ -340,8 +338,13 @@ if ! on_path "$dir"; then
 	esac
 fi
 
-if [ -n "$previous" ] && [ "$previous" != "$dir/$BIN" ]; then
-	warn "another copy takes precedence on PATH: $previous"
+# Look the command up only now: asked before the install, it named an older copy
+# even when $dir comes first on PATH and the new binary wins. hash -r drops the
+# shell's cached lookup.
+hash -r 2>/dev/null || true
+active=$(command -v "$BIN" 2>/dev/null || true)
+if [ -n "$active" ] && [ "$active" != "$dir/$BIN" ]; then
+	warn "another copy takes precedence on PATH: $active"
 	note "remove it, or put $dir earlier in PATH"
 fi
 

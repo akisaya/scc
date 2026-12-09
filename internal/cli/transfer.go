@@ -207,6 +207,11 @@ func (r *progressSeeker) Seek(offset int64, whence int) (int64, error) {
 	if err == nil {
 		r.progress.mu.Lock()
 		r.progress.current = position
+		if position == 0 {
+			// Over plain http the SDK reads the file once to sign it, then
+			// rewinds and sends it; the speed counts from the rewind.
+			r.progress.started = time.Now()
+		}
 		r.progress.mu.Unlock()
 	}
 	return position, err

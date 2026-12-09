@@ -276,6 +276,23 @@ type DeleteResult struct {
 	NotAttempted []string
 }
 
+// DeleteError reports objects a multi-object delete refused. The request
+// itself succeeds (HTTP 200) and the refusals come in its body, so there is no
+// SDK error to carry the service's code; this one does, as a smithy.APIError,
+// which is what Hint goes by.
+type DeleteError struct {
+	Key    string // the first object refused
+	Code   string // its error code, e.g. AccessDenied
+	Failed int    // how many objects in the batch were refused
+}
+
+func (e *DeleteError) Error() string {
+	return fmt.Sprintf("could not delete %q: %s (%d failed object(s))", e.Key, e.Code, e.Failed)
+}
+func (e *DeleteError) ErrorCode() string             { return e.Code }
+func (e *DeleteError) ErrorMessage() string          { return e.Error() }
+func (e *DeleteError) ErrorFault() smithy.ErrorFault { return smithy.FaultUnknown }
+
 // DeleteKeys deletes exactly the selected keys, 1000 per request, and stops at
 // the first batch that fails.
 func (c *Client) DeleteKeys(ctx context.Context, bucket string, keys []string) (DeleteResult, error) {
@@ -308,7 +325,7 @@ func (c *Client) DeleteKeys(ctx context.Context, bucket string, keys []string) (
 		if len(out.Errors) > 0 {
 			res.NotAttempted = keys[end:]
 			first := out.Errors[0]
-			return res, fmt.Errorf("could not delete %q: %s (%d failed object(s))", aws.ToString(first.Key), aws.ToString(first.Code), len(out.Errors))
+			return res, &DeleteError{Key: aws.ToString(first.Key), Code: aws.ToString(first.Code), Failed: len(out.Errors)}
 		}
 	}
 	return res, nil

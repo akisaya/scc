@@ -131,7 +131,10 @@ func catCmd(args []string) error {
 	if err != nil {
 		return err
 	}
-	if t.bucket == "" || t.key == "" {
+	if t.bucket == "" {
+		return noBucket(args[0], t)
+	}
+	if t.key == "" {
 		return usagef("cat needs a full object path")
 	}
 	out, err := c.Get(ctx(), t.bucket, t.key)

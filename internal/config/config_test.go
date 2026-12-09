@@ -277,3 +277,24 @@ func TestSaveReplacesTheFileAtomically(t *testing.T) {
 		}
 	}
 }
+
+func TestServerResolvesEnv(t *testing.T) {
+	c := &Config{Listen: "env:SCC_T_LISTEN", Token: "env:SCC_T_TOKEN"}
+	t.Setenv("SCC_T_LISTEN", "127.0.0.1:9999")
+	t.Setenv("SCC_T_TOKEN", "s3cret")
+	listen, token, err := c.Server()
+	if err != nil || listen != "127.0.0.1:9999" || token != "s3cret" {
+		t.Errorf("Server() = %q, %q, %v", listen, token, err)
+	}
+	t.Setenv("SCC_T_TOKEN", "")
+	if _, _, err := c.Server(); err == nil || !strings.Contains(err.Error(), "empty") {
+		t.Errorf("empty token variable: %v, want an error", err)
+	}
+	c.Token = "env:SCC_T_UNSET_TOKEN"
+	if _, _, err := c.Server(); err == nil {
+		t.Error("unset token variable: want an error")
+	}
+	if l, tok, err := (&Config{Listen: "127.0.0.1:1", Token: "plain"}).Server(); err != nil || l != "127.0.0.1:1" || tok != "plain" {
+		t.Errorf("plain values = %q, %q, %v", l, tok, err)
+	}
+}

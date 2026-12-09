@@ -22,6 +22,11 @@ func webCmd(args []string, version string) error {
 	if err != nil {
 		return err
 	}
+	listen, token, err := cfg.Server()
+	if err != nil {
+		return err
+	}
+	cfg.Listen, cfg.Token = listen, token
 	if *addr != "" {
 		cfg.Listen = *addr
 	}

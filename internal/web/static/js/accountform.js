@@ -2,6 +2,7 @@
 
 import { $, el } from "./dom.js";
 import { api } from "./api.js";
+import { state } from "./state.js";
 import { explainErr } from "./errors.js";
 import { flash } from "./toast.js";
 import { askConfirm } from "./dialogs.js";
@@ -38,6 +39,13 @@ function textInput(id, placeholder, value) {
   i.setAttribute("autocapitalize", "none");
   i.setAttribute("autocorrect", "off");
   return i;
+}
+
+// openDefault opens the account's default bucket as the server resolved it:
+// an env: reference in the form names a variable, not a bucket.
+function openDefault(name) {
+  const a = state.accounts.find((x) => x.name === name);
+  if (a && a.default_bucket) openBucket(name, a.default_bucket, "");
 }
 
 export function openAccountForm() {
@@ -123,7 +131,7 @@ export function openAccountForm() {
       await saveAccount(data);
       closeModal();
       await loadAccounts();
-      if (data.default_bucket) openBucket(data.name, data.default_bucket, "");
+      openDefault(data.name);
       flash(`已添加账户 ${data.name}`);
     } catch (e) {
       if (e.status === 409 && await askConfirm(`账户 ${data.name} 已存在，用新配置覆盖它？`, "覆盖")) {
@@ -131,7 +139,7 @@ export function openAccountForm() {
           await saveAccount({ ...data, replace: true });
           closeModal();
           await loadAccounts();
-          if (data.default_bucket) openBucket(data.name, data.default_bucket, "");
+          openDefault(data.name);
           flash(`已更新账户 ${data.name}`);
           return;
         } catch (e2) {

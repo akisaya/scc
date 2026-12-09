@@ -3,7 +3,7 @@
 import { $ } from "./dom.js";
 import { state } from "./state.js";
 import { base, dirOf } from "./format.js";
-import { api, here, rawUrl } from "./api.js";
+import { api, here, isHere, rawUrl } from "./api.js";
 import { flash } from "./toast.js";
 import { askConfirm, askInput } from "./dialogs.js";
 import { loadAccounts } from "./sidebar.js";
@@ -32,7 +32,7 @@ export async function del(key, isDir, loc = here()) {
   try {
     await api(rawUrl(key, false, loc) + (isDir ? "?recursive=1" : ""), { method: "DELETE" });
     flash(`已删除 ${key}`);
-    load();
+    if (isHere(loc)) load();
   } catch (e) { flash(e.message, true); }
 }
 
@@ -72,7 +72,7 @@ export async function rename(key, loc = here()) {
   } catch (e) {
     flash(e.message, true, `已复制为 ${next}，但删除原文件 ${base(key)} 失败，现在两份都在`);
   }
-  load();
+  if (isHere(loc)) load();
 }
 
 export async function newFolder() {
@@ -96,7 +96,7 @@ export async function newFolder() {
   if (!name) return;
   const key = dir + name + "/";
   api(rawUrl(key, false, loc), { method: "PUT", body: "" })
-    .then(() => { flash(`已创建 ${key}`); load(); })
+    .then(() => { flash(`已创建 ${key}`); if (isHere(loc)) load(); })
     .catch((e) => flash(e.message, true));
 }
 

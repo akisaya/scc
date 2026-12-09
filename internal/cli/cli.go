@@ -311,6 +311,17 @@ func lsTarget(s string) (*s3x.Client, target, error) {
 		t.acct, t.acct, t.acct, t.acct)
 }
 
+// noBucket explains a path that resolved to no bucket, the way ls does. The
+// account root "acct://" names none, which is a command-line mistake; "acct:"
+// has none because the account has no default bucket, which is configuration,
+// so it exits 1 like any other state-dependent failure.
+func noBucket(s string, t target) error {
+	if t.explicit {
+		return usagef("%q names no bucket; use %s://<bucket>/", s, t.acct)
+	}
+	return fmt.Errorf("account %q has no default bucket; use %s://<bucket>/, or set one with scc account use %s <bucket>", t.acct, t.acct, t.acct)
+}
+
 // accountArg reads lb's argument: a bare account name, or an account path that
 // stops at the account ("acct:" or "acct://"). Anything naming a bucket or a
 // key is a usage error.

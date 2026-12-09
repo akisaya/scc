@@ -3,7 +3,7 @@
 import { $ } from "./dom.js";
 import { state } from "./state.js";
 import { base, dirOf } from "./format.js";
-import { here, rawUrl } from "./api.js";
+import { here, isHere, rawUrl } from "./api.js";
 import { hideBar, showBar, flash } from "./toast.js";
 import { askConfirm } from "./dialogs.js";
 import { load } from "./browse.js";
@@ -24,16 +24,20 @@ export async function uploadFiles(files, note = "") {
   const targets = files.map(uploadKey);
   const loaded = targets.filter((k) => state.objectKeys.has(k));
   const unknown = targets.filter((k) => !state.objectKeys.has(k));
-  const probe = unknown.slice(0, 200);
-  const unchecked = unknown.length - probe.length;
-  let remote;
+  // Every target is checked, 200 per request (the server's limit), so a big
+  // drop cannot overwrite the files past the first 200 without asking.
+  const remote = new Set();
   try {
-    remote = await existingKeys(probe, loc);
+    for (let i = 0; i < unknown.length; i += 200) {
+      showBar(`检查同名文件 ${Math.min(i + 200, unknown.length)}/${unknown.length}`, (i / unknown.length) * 100);
+      for (const k of await existingKeys(unknown.slice(i, i + 200), loc)) remote.add(k);
+    }
+    hideBar();
   } catch (e) {
+    hideBar();
     // Going ahead silently would overwrite whatever the check could not see.
     const ask = `没能确认这些文件是否已存在（${e.message.split("\n")[0]}），继续上传可能覆盖同名文件。仍要上传？`;
     if (!(await askConfirm(ask, "仍然上传"))) return;
-    remote = new Set();
   }
   const dupes = [...new Set([...loaded, ...remote])].map((k) => base(k));
   if (dupes.length && !(await askConfirm(`${dupes.join("、")} 已存在，覆盖？`, "覆盖"))) return;
@@ -42,11 +46,13 @@ export async function uploadFiles(files, note = "") {
   let done = 0;
   let cancelled = false;
   let cur = null;
-  // the files that did go up must show in the list however the run ends
-  const halt = (msg) => {
+  // the files that did go up must show in the list however the run ends.
+  // title is the line naming the file; the server's text goes under it, so a
+  // file called timeout.log is not mistaken for the cause of the failure.
+  const halt = (msg, title) => {
     hideBar();
-    flash(msg + note, true);
-    if (done) load();
+    flash(msg + note, true, title);
+    if (done && isHere(loc)) load();
   };
   const stop = () => {
     cancelled = true;
@@ -57,8 +63,8 @@ export async function uploadFiles(files, note = "") {
     if (cancelled) return;
     if (done >= total) {
       hideBar();
-      flash(`已上传 ${total} 个文件` + (unchecked ? ` · 其中 ${unchecked} 个未做同名检查` : "") + note);
-      load();
+      flash(`已上传 ${total} 个文件` + note);
+      if (isHere(loc)) load();
       return;
     }
     const file = files[done];
@@ -82,10 +88,10 @@ export async function uploadFiles(files, note = "") {
         done++;
         next();
       } else {
-        halt(`上传失败 ${file.name}（已完成 ${done}/${total}）: ${xhr.responseText || xhr.status}`);
+        halt(String(xhr.responseText || xhr.status), `上传失败 ${file.name}（已完成 ${done}/${total}）`);
       }
     };
-    xhr.onerror = () => { if (!cancelled) halt(`上传失败 ${file.name}（已完成 ${done}/${total}）: 网络错误`); };
+    xhr.onerror = () => { if (!cancelled) halt("网络错误", `上传失败 ${file.name}（已完成 ${done}/${total}）`); };
     xhr.send(file);
   };
   showBar(`上传 ${files[0].name} (1/${total})`, 0, stop);

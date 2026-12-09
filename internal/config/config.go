@@ -281,6 +281,23 @@ func (c *Config) Remove(name string) bool {
 	return false
 }
 
+// Server returns the listen address and token with env: references resolved,
+// as every account field is. The file keeps the references; only the values
+// in use are resolved. A token that names a variable that is set but empty is
+// an error rather than "no token": that would quietly turn authentication off.
+func (c *Config) Server() (listen, token string, err error) {
+	if listen, err = expand(c.Listen); err != nil {
+		return "", "", fmt.Errorf("listen: %w", err)
+	}
+	if token, err = expand(c.Token); err != nil {
+		return "", "", fmt.Errorf("token: %w", err)
+	}
+	if token == "" && strings.HasPrefix(c.Token, "env:") {
+		return "", "", fmt.Errorf("token: environment variable %s is empty; an empty token would turn authentication off", strings.TrimPrefix(c.Token, "env:"))
+	}
+	return listen, token, nil
+}
+
 // expand resolves an "env:NAME" reference against the environment.
 func expand(s string) (string, error) {
 	v, ok := strings.CutPrefix(s, "env:")

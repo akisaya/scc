@@ -213,7 +213,7 @@ func TestHostCheckBlocksRebinding(t *testing.T) {
 		"127.0.0.1:8080":        200,
 		"localhost:8080":        200,
 		"LOCALHOST:8080":        200,
-		"app.localhost:8080":    200,
+		"app.localhost:8080":    403, // not every browser resolves *.localhost itself
 		"[::1]:8080":            200,
 		"192.168.1.20:8080":     200,
 		"evil.example:8080":     403,
@@ -389,5 +389,37 @@ func TestAddAccountRejectsPathAsDefaultBucket(t *testing.T) {
 	body := `{"name":"n","access_key":"k","secret_key":"s","default_bucket":"minio://data"}`
 	if w := do(h, "POST", "/api/accounts", strings.NewReader(body), "Content-Type", "application/json"); w.Code != 400 {
 		t.Errorf("status %d, want 400", w.Code)
+	}
+}
+
+func TestUIRefusesForeignFraming(t *testing.T) {
+	_, s3 := newFakeS3(t)
+	h := newTestServer(t, s3.URL, "")
+	for _, path := range []string{"/", "/api/accounts"} {
+		if got := do(h, "GET", path, nil).Header().Get("X-Frame-Options"); got != "SAMEORIGIN" {
+			t.Errorf("GET %s: X-Frame-Options = %q, want SAMEORIGIN", path, got)
+		}
+	}
+}
+
+func TestListLimitIsCapped(t *testing.T) {
+	keys := make([]string, 1200)
+	for i := range keys {
+		keys[i] = fmt.Sprintf("k%04d", i)
+	}
+	_, s3 := newFakeS3(t, keys...)
+	h := newTestServer(t, s3.URL, "")
+	w := do(h, "GET", "/api/b/a/objects/b?limit=5000", nil)
+	if n := strings.Count(w.Body.String(), `"key":`); n != 1000 {
+		t.Errorf("limit=5000 returned %d objects, want 1000", n)
+	}
+}
+
+func TestLoggedURIRedactsOddTokens(t *testing.T) {
+	for _, raw := range []string{"token=s3cr;et", "a=1&token=%zz-secret", "token=plain&x=2"} {
+		u := &url.URL{Path: "/api/accounts", RawQuery: raw}
+		if got := loggedURI(u); strings.Contains(got, "s3cr") || strings.Contains(got, "secret") || strings.Contains(got, "plain") {
+			t.Errorf("loggedURI(%q) = %q, still shows the token", raw, got)
+		}
 	}
 }
