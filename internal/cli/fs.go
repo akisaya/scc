@@ -22,9 +22,9 @@ func lsCmd(args []string) error {
 		return err
 	}
 	if fs.NArg() != 1 {
-		return usagef("usage: scc ls <account> | <account>:[/path] | <account>://bucket[/path] [-p] [-r] [-n N]")
+		return usagef("usage: scc ls <account>:[/path] or <account>://bucket[/path] [-p] [-r] [-n N]")
 	}
-	c, acct, t, err := lsTarget(fs.Arg(0))
+	c, t, err := lsTarget(fs.Arg(0))
 	if err != nil {
 		return err
 	}
@@ -37,28 +37,6 @@ func lsCmd(args []string) error {
 	}
 	w := tabwriter.NewWriter(os.Stdout, 0, 4, 2, ' ', 0)
 	defer w.Flush()
-
-	if t.bucket == "" {
-		names, err := c.Buckets(ctx())
-		if err != nil {
-			return err
-		}
-		for _, n := range names {
-			fmt.Fprintf(w, "BUCKET\t%s/\n", n)
-		}
-		// The account root lists buckets, not files. Say why and how to reach
-		// the objects next: the label alone still leaves the next step to
-		// guesswork. The reason differs depending on the default bucket.
-		w.Flush()
-		if def := acct.DefaultBucket; def != "" {
-			fmt.Fprintf(os.Stderr, "account %q uses default bucket %q; use %s:/ or %s://%s/ for its contents\n",
-				t.acct, def, t.acct, t.acct, def)
-		} else {
-			fmt.Fprintf(os.Stderr, "account %q has no default bucket; use %s://<bucket>/ or set one with scc use %s://<bucket>\n",
-				t.acct, t.acct, t.acct)
-		}
-		return nil
-	}
 
 	src, err := resolveSource(t.key, *prefixMode, func() (s3x.Object, error) {
 		return listedObject(ctx(), c, t.bucket, t.key)
@@ -113,12 +91,17 @@ func nameIn(key, prefix string, recursive bool) string {
 	return strings.TrimPrefix(key, parentPrefix(prefix))
 }
 
-// bucketsCmd lists buckets explicitly, since "acct:" resolves to the default bucket when one is set.
-func bucketsCmd(args []string) error {
+// lbCmd lists an account's buckets, one name per line. Like mb and rb it works
+// on the account itself, so the default bucket never changes what it lists.
+func lbCmd(args []string) error {
 	if len(args) != 1 {
-		return usagef("usage: scc buckets <account>")
+		return usagef("usage: scc lb <account>")
 	}
-	c, _, err := clientFor(strings.TrimSuffix(args[0], ":"))
+	name, err := accountArg(args[0])
+	if err != nil {
+		return err
+	}
+	c, _, err := clientFor(name)
 	if err != nil {
 		return err
 	}

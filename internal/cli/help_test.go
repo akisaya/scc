@@ -13,6 +13,7 @@ func TestCommandHelpNeedsNoConfiguration(t *testing.T) {
 		{"help", "put"}, {"put", "--help"},
 		{"help", "accounts", "add"}, {"accounts", "add", "--help"}, {"web", "--help"},
 		{"cat", "--help"}, {"help", "list"}, {"help", "acct", "ls"}, {"use", "--help"},
+		{"help", "lb"}, {"lb", "--help"},
 	} {
 		t.Run(strings.Join(args, " "), func(t *testing.T) {
 			out, stderr, err := runCLI(t, args...)

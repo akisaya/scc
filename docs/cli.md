@@ -72,16 +72,15 @@ scc accounts add minio -region eu-west-1      # 只改 region
 
 | 路径 | 含义 |
 | --- | --- |
-| `acct:` | 账号默认桶的根目录；未设置默认桶时列出桶 |
-| `acct:/dir/file` | 默认桶内的路径；未设置默认桶时为错误 |
+| `acct:` | 账号默认桶的根目录 |
+| `acct:/dir/file` | 默认桶内的路径 |
 | `acct://bucket/key` | 显式指定桶，始终不受默认桶影响 |
-| `acct` 或 `acct://` | 账号根：列出桶，始终不受默认桶影响（`ls` 专用） |
 
-`acct:/`（斜杠后没有路径）与 `acct:` 是同一个位置：没有默认桶时同样列出桶。账号根本来就是能到达的最外层，单个斜杠不承诺更多；只有带路径的 `acct:/dir/file` 才要求默认桶。要无视默认桶列出桶，用裸账号名或 `acct://`。
+`acct:/`（斜杠后没有路径）与 `acct:` 是同一个位置。未设置默认桶时，单斜杠写法不指向任何桶：`acct:` 和 `acct:/dir/file` 都会报错，只能用 `acct://bucket/key`。列桶用 `scc lb acct`，见 [`lb`](#桶与网页界面)。
 
 Windows 本地绝对路径（如 `C:\data\a.txt` 和 `C:/data/a.txt`）按本地路径处理。Windows 上使用单字母账号的对象路径时，请用 `c://bucket/key` 显式指定桶，以免与盘符路径混淆。
 
-`buckets` 使用账号名，效果与 `ls acct://` 相同。`mb` 和 `rb` 必须使用 `acct://bucket`，避免桶名被默认桶重定向；`use` 同理，`use acct:`（或 `use acct://`）清除默认桶。
+`lb` 使用账号名（也接受 `acct:` 或 `acct://`）。`mb` 和 `rb` 必须使用 `acct://bucket`，避免桶名被默认桶重定向；`use` 同理，`use acct:`（或 `use acct://`）清除默认桶。
 
 ### 默认桶
 
@@ -116,13 +115,13 @@ scc <command> [args]
 | `accounts add <name> [flags]` | 添加或更新账号 |
 | `accounts list` / `accounts rm <name>` | 列出账号 / 删除账号 |
 | `use <acct>://bucket` | 设置默认桶；`use <acct>:` 清除默认桶 |
-| `buckets <acct>` | 列出账号下的桶，不受默认桶影响（同 `ls <acct>://`） |
-| `ls [-p] [-r] [-n N] <acct>` / `<acct>:[/path]` / `<acct>://bucket[/path]` | 列桶或列文件/目录；裸账号名和 `<acct>://` 始终列桶；`-p` 按原始 prefix 匹配，`-r` 展开所有层级，`-n` 限制条数 |
+| `ls [-p] [-r] [-n N] <acct>:[/path]` / `<acct>://bucket[/path]` | 列文件或目录；`-p` 按原始 prefix 匹配，`-r` 展开所有层级，`-n` 限制条数 |
 | `cat <acct>:/key` / `<acct>://bucket/key` | 把一个对象写到标准输出 |
 | `cp [-p] [-r] [--skip-existing] <src> <dst>` | 本地与 S3 互拷，或 S3 之间拷贝；可跳过已有目标 |
 | `get [-p] [-r] [--skip-existing] <src> [dst]` | 下载到本地；省略目标时使用当前目录 |
 | `put [-r] [--skip-existing] <src> <dst>` | 上传本地文件或目录内容到 S3 |
 | `rm [-p] [-r] [--dry-run] [--log FILE] <S3-path>` | 删除文件或目录；可按前缀匹配、预览、写完整清单 |
+| `lb <acct>` | 列出账号下的桶，不受默认桶影响 |
 | `mb` / `rb <acct>://bucket` | 创建桶 / 删除空桶 |
 | `web [-addr host:port]` | 启动网页界面 |
 | `version` | 打印版本号（也可写 `-v`）；发布构建会注入版本信息 |
@@ -140,26 +139,18 @@ scc help accounts add
 
 ## 命令说明
 
-### `ls`：列桶、列文件与目录
+### `ls`：列文件与目录
 
-账号根有三种写法：裸账号名、`acct://`，以及未设置默认桶时的 `acct:`（`acct:/` 同义）。它们列出账号下的桶，首列是 `BUCKET` 而不是 `DIR`，stderr 还会说明下一步：没有默认桶时提示用 `acct://bucket/` 显式进入或 `scc use acct://bucket` 设为默认；有默认桶时提示用 `acct:/`（即默认桶的根）查看其内容。
-
-```bash
-scc ls minio
-scc ls minio://
-```
+`ls` 只列对象，路径必须落在某个桶里。裸账号名、`acct://`，以及未设置默认桶时的 `acct:`（`acct:/` 同义）都不指向桶，`ls` 会报错并提示用 `scc lb acct` 列桶：
 
 ```text
-BUCKET  demo/
-BUCKET  photos/
-
-# 没有默认桶时 stderr 同时给出一句提示：
-account "minio" has no default bucket; use minio://<bucket>/ or set one with scc use minio://<bucket>
-# 有默认桶（例如 demo）时提示是：
-account "minio" uses default bucket "demo"; use minio:/ or minio://demo/ for its contents
+$ scc ls minio
+scc: expected <account>:[/path] or <account>://bucket[/path], got "minio"; to list buckets, use scc lb minio
+$ scc ls minio:          # 未设置默认桶
+scc: account "minio" has no default bucket; use minio://<bucket>/, set one with scc use minio://<bucket>, or list buckets with scc lb minio
 ```
 
-设置了默认桶时，`acct:` 仍然是默认桶的根目录，但裸账号名和 `acct://` 不受影响，始终列桶。
+前两种是命令行写错，退出码为 `2`；最后一种取决于配置，退出码为 `1`。设置了默认桶时，`acct:` 就是默认桶的根目录。
 
 不带 `-p` 且路径没有结尾 `/` 时，`ls` 优先匹配完整对象 key。存在同名文件就只列出该文件的大小、修改时间和文件名，带 `-r` 也不会列出名字以它开头的其他对象：
 
@@ -407,14 +398,13 @@ scc cat minio:/reports/q3.pdf > q3.pdf
 ## 桶与网页界面
 
 ```bash
-scc ls minio                       # 列桶（同 scc ls minio://）
-scc buckets minio                  # 列桶（等价写法）
+scc lb minio                         # 列桶
 scc mb minio://new-bucket            # 创建桶
 scc rb minio://empty-bucket          # 删除空桶
 scc web -addr 127.0.0.1:8080         # 启动网页界面
 ```
 
-`mb` 和 `rb` 始终要求显式写出 `acct://bucket`。网页界面的监听地址和认证设置见[配置](#配置)。
+`lb` 每行输出一个桶名，不受默认桶影响。`mb` 和 `rb` 始终要求显式写出 `acct://bucket`。网页界面的监听地址和认证设置见[配置](#配置)。
 
 ## 配置
 

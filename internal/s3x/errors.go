@@ -44,7 +44,7 @@ func Hint(err error) string {
 	case strings.Contains(msg, "BucketNotEmpty"):
 		return "the bucket is not empty; delete the objects you mean to, e.g. scc rm -r acct://bucket/<prefix>"
 	case strings.Contains(msg, "NoSuchBucket"):
-		return "no such bucket on this account; run: scc buckets <account>"
+		return "no such bucket on this account; run: scc lb <account>"
 	case strings.Contains(msg, "x509:"), strings.Contains(msg, "certificate"):
 		return "the endpoint's TLS certificate is not trusted; fix the certificate or the CA bundle"
 	case strings.Contains(msg, "connection refused"), strings.Contains(msg, "no such host"),

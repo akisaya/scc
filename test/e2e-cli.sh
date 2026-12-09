@@ -29,18 +29,14 @@ check "account removal rejects extra arguments" "1" "$("$BIN" accounts rm plain 
 check "invalid removal leaves both accounts" "2" "$("$BIN" accounts list | grep -cE '^(local|plain)')"
 
 "$BIN" mb "local://$B" || fail=$((fail+1))
-check "buckets" "1" "$("$BIN" buckets local | grep -c "^$B$")"
-check "no default bucket lists buckets" "1" "$("$BIN" ls plain: | grep -c "^BUCKET.*$B/")"
-check "account root explains the bucket listing" "1" \
-  "$("$BIN" ls plain: 2>&1 >/dev/null | grep -c 'has no default bucket')"
-check "ls plain:/ is the same place as ls plain:" "same" \
-  "$([ "$("$BIN" ls plain:)" = "$("$BIN" ls plain:/)" ] && echo same || echo different)"
-check "bare account lists buckets" "1" "$("$BIN" ls plain | grep -c "^BUCKET.*$B/")"
-check "acct:// lists buckets" "1" "$("$BIN" ls plain:// | grep -c "^BUCKET.*$B/")"
-check "account root ignores a default bucket" "1" "$("$BIN" ls local:// | grep -c "^BUCKET.*$B/")"
-check "default bucket root hint" "1" \
-  "$("$BIN" ls local:// 2>&1 >/dev/null | grep -c 'uses default bucket')"
-check "acct: still names the default bucket" "0" "$("$BIN" ls local: | grep -c '^BUCKET')"
+check "lb" "1" "$("$BIN" lb local | grep -c "^$B$")"
+check "lb ignores the default bucket" "same" \
+  "$([ "$("$BIN" lb local)" = "$("$BIN" lb plain)" ] && echo same || echo different)"
+check "ls without a default bucket points at lb" "1" "$("$BIN" ls plain: 2>&1 | grep -c 'scc lb plain')"
+check "ls of a bare account points at lb" "1" "$("$BIN" ls plain 2>&1 | grep -c 'scc lb plain')"
+check "ls acct:// points at lb" "1" "$("$BIN" ls local:// 2>&1 | grep -c 'scc lb local')"
+check "ls acct:// is a usage error" "2" "$("$BIN" ls local:// >/dev/null 2>&1; echo $?)"
+check "acct: still names the default bucket" "0" "$("$BIN" ls local: 2>&1 | grep -c 'scc lb')"
 check "mb rejects the account root" "1" \
   "$("$BIN" mb local:// 2>&1 | grep -c 'expected <account>://bucket')"
 
@@ -67,7 +63,7 @@ check "bucket name is just a folder" "1" "$("$BIN" ls "local:/" | grep -c "DIR.*
 
 B2=bucket2$RANDOM
 "$BIN" mb "local://$B2" >/dev/null || fail=$((fail+1))
-check "mb still names a bucket" "1" "$("$BIN" buckets local | grep -c "^$B2$")"
+check "mb still names a bucket" "1" "$("$BIN" lb local | grep -c "^$B2$")"
 # acct://bucket/key reaches another bucket while a default is set
 "$BIN" cp "$T/a.txt" "local://$B2/cross.txt" >/dev/null || fail=$((fail+1))
 check "explicit bucket reachable despite the default" "hello scc" "$("$BIN" cat "local://$B2/cross.txt")"
@@ -187,7 +183,7 @@ check "rm -r prefix" "0" "$("$BIN" ls "local:/" | grep -c 'tree/')"
 
 "$BIN" rm -r "local:/docs/" >/dev/null
 "$BIN" rb "local://$B" || fail=$((fail+1))
-check "bucket removed" "0" "$("$BIN" buckets local | grep -c "^$B$")"
+check "bucket removed" "0" "$("$BIN" lb local | grep -c "^$B$")"
 
 "$BIN" accounts rm local >/dev/null
 check "accounts rm" "0" "$(grep -c 'name: local' "$SCC_CONFIG")"

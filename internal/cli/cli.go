@@ -87,13 +87,12 @@ commands:
   accounts rm <name>            remove an account
   use <acct>://bucket           switch the bucket <acct>: resolves against
                                 (use <acct>: to clear it)
-  ls <acct> | <acct>:[/path] | <acct>://bucket[/path]
-                                list buckets, objects or a directory; a bare
-                                account name or <acct>:// always lists buckets
+  ls <acct>:[/path] [-p] [-r] [-n N]
+  ls <acct>://bucket[/path] [-p] [-r] [-n N]
+                                list objects or a directory
                                 (-p: raw S3 prefix; -r: all directory levels)
                                 (-n: entries to print; on a terminal 100 by
                                 default, -n 0 prints everything)
-  buckets <acct>                list buckets (same as: ls <acct>://)
   cat <acct>://bucket/key       write an object to stdout
   cp [-p] [-r] [--skip-existing] <src> <dst>
                                 copy between local and S3, or S3 to S3
@@ -106,6 +105,7 @@ commands:
   rm [-p] [-r] [--dry-run] [--log FILE] <S3-path>
                                 delete files or directory contents
                                 (-p: raw prefix; --dry-run: preview only)
+  lb <acct>                     list buckets (the default bucket does not apply)
   mb <acct>://bucket            create a bucket
   rb <acct>://bucket            delete an empty bucket
   web [-addr host:port]         start the browser UI (default from config listen)
@@ -127,9 +127,8 @@ accounts add flags:
 object paths use "<account>:" for the default bucket's root and
 "<account>:/dir/file" for a path inside it. A bucket is always named with a
 double slash: "<account>://bucket/key" works with or without a default bucket.
-"<account>://" — or a bare "<account>" with ls — is the account root, whose
-listing is the buckets. Without a default bucket, "<account>:/dir/file" is an
-error; set one with "scc use <account>://bucket".
+Without a default bucket, "<account>:[/path]" names no bucket; set one with
+"scc use <account>://bucket". "scc lb <account>" lists the buckets.
 
 account names use letters, digits, '-', '_' and '.' (max 64 characters, and
 must not start with '-')
@@ -173,8 +172,8 @@ func run(args []string, version string) error {
 		return useCmd(rest)
 	case "ls", "list":
 		return lsCmd(rest)
-	case "buckets":
-		return bucketsCmd(rest)
+	case "lb":
+		return lbCmd(rest)
 	case "cat":
 		return catCmd(rest)
 	case "cp":
@@ -221,8 +220,8 @@ func parseTarget(s string) (target, error) {
 	}
 	if strings.HasPrefix(rest, "//") {
 		rest = strings.TrimPrefix(rest, "//")
-		// "acct://" is the account root: the place whose listing is the
-		// buckets, never the default bucket.
+		// "acct://" is the account root: it names no bucket, and never the
+		// default one. lb and use accept it; commands that need a bucket reject it.
 		if rest == "" || rest == "/" {
 			return target{acct: acct, explicit: true}, nil
 		}
@@ -289,29 +288,44 @@ func withTarget(s string) (*s3x.Client, target, error) {
 	return c, t, nil
 }
 
-// lsTarget resolves an ls argument. Besides the path forms it accepts a bare
-// account name, which names the account root like "acct://" — the listing is
-// the buckets even when the account has a default bucket. The account is
-// returned so ls can explain how to reach the objects.
-func lsTarget(s string) (*s3x.Client, *config.Account, target, error) {
+// lsTarget resolves an ls argument to a place inside a bucket. ls lists
+// objects only, so each form that stops at the account — a bare account name,
+// "acct://", or "acct:" without a default bucket — is an error that points at
+// lb, the command that lists buckets.
+func lsTarget(s string) (*s3x.Client, target, error) {
 	if name, ok := bareAccountName(s); ok {
-		c, acct, err := clientFor(name)
-		return c, acct, target{acct: name, explicit: true}, err
+		return nil, target{}, usagef("expected <account>:[/path] or <account>://bucket[/path], got %q; to list buckets, use scc lb %s", s, name)
+	}
+	c, t, err := withTarget(s)
+	if err != nil {
+		return nil, t, err
+	}
+	if t.bucket != "" {
+		return c, t, nil
+	}
+	if t.explicit {
+		return nil, t, usagef("%q names no bucket; use %s://<bucket>/, or list buckets with scc lb %s", s, t.acct, t.acct)
+	}
+	return nil, t, fmt.Errorf("account %q has no default bucket; use %s://<bucket>/, set one with scc use %s://<bucket>, or list buckets with scc lb %s",
+		t.acct, t.acct, t.acct, t.acct)
+}
+
+// accountArg reads lb's argument: a bare account name, or an account path that
+// stops at the account ("acct:" or "acct://"). Anything naming a bucket or a
+// key is a usage error.
+func accountArg(s string) (string, error) {
+	if name, ok := bareAccountName(s); ok {
+		return name, nil
 	}
 	t, err := parseTarget(s)
-	if err != nil {
-		return nil, nil, t, err
+	if err != nil || t.bucket != "" || t.key != "" {
+		return "", usagef("expected <account>, got %q", s)
 	}
-	c, acct, err := clientFor(t.acct)
-	if err != nil {
-		return nil, nil, t, err
-	}
-	t, err = resolveTarget(t, acct.DefaultBucket)
-	return c, acct, t, err
+	return t.acct, nil
 }
 
 // bareAccountName reports whether s is a bare account name: no colon and no
-// path separators. Only ls accepts it, as the account root.
+// path separators.
 func bareAccountName(s string) (string, bool) {
 	if s == "" || strings.ContainsAny(s, `:\/`) {
 		return "", false

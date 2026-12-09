@@ -6,6 +6,25 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `scc lb <account>` lists the account's buckets, one name per line, named
+  after `mb` and `rb`. The default bucket does not apply.
+
+### Removed
+
+- `scc buckets <account>` is gone; use `scc lb <account>`, which prints the
+  same output.
+
+### Changed
+
+- `ls` lists objects only. `ls <account>`, `ls <account>://` and, without a
+  default bucket, `ls <account>:` used to list buckets under a `BUCKET` label;
+  they now fail and point at `scc lb <account>`. The first two are usage errors
+  (exit status 2); the third depends on the configuration (exit status 1).
+  Listing buckets through `ls` gave one command two kinds of output, and
+  whether `acct:` listed buckets or objects depended on the default bucket.
+
 ## [0.13.0] - 2026-12-09
 
 ### Added

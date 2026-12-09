@@ -1,6 +1,7 @@
 package cli
 
 import (
+	"errors"
 	"strings"
 	"testing"
 
@@ -110,12 +111,10 @@ func TestLSFilesAndDirectories(t *testing.T) {
 	}
 }
 
-// The account root — "acct:" without a default bucket, "acct://" or a bare
-// account name — lists buckets, labelled as such, and says how to reach the
-// objects. "acct:/" means the same place as "acct:", not a stricter one.
-func TestLSAccountWithoutDefaultBucket(t *testing.T) {
-	mock := newS3Mock(t, []string{"docs/a.txt"}, false)
-	mock.buckets = []string{"b", "other"}
+// addPlainAccount adds account "plain" on the mock endpoint, without a default
+// bucket.
+func addPlainAccount(t *testing.T, mock *s3Mock) {
+	t.Helper()
 	cfg, err := config.Load()
 	if err != nil {
 		t.Fatal(err)
@@ -124,80 +123,95 @@ func TestLSAccountWithoutDefaultBucket(t *testing.T) {
 	if err := cfg.Save(); err != nil {
 		t.Fatal(err)
 	}
+}
 
-	out, errOut, err := runCLI(t, "ls", "plain:")
+// ls lists objects only. Every form that stops at the account names no bucket,
+// so it fails before any request, prints nothing on stdout and points at lb.
+// A bare name and "acct://" are wrong command lines whatever the config says;
+// "acct:" depends on the default bucket, so it is a plain failure.
+func TestLSNeedsABucket(t *testing.T) {
+	mock := newS3Mock(t, []string{"a.txt"}, false) // account "local", default bucket "b"
+	addPlainAccount(t, mock)
+
+	for _, tc := range []struct {
+		arg   string
+		usage bool
+		hint  string
+	}{
+		{arg: "plain", usage: true, hint: "scc lb plain"},
+		{arg: "plain://", usage: true, hint: "scc lb plain"},
+		{arg: "plain:///", usage: true, hint: "scc lb plain"},
+		{arg: "plain:", hint: "scc lb plain"},
+		{arg: "plain:/", hint: "scc lb plain"},
+		{arg: "local", usage: true, hint: "scc lb local"},
+		{arg: "local://", usage: true, hint: "scc lb local"},
+	} {
+		t.Run(tc.arg, func(t *testing.T) {
+			mock.mu.Lock()
+			mock.requests = nil
+			mock.mu.Unlock()
+			out, _, err := runCLI(t, "ls", tc.arg)
+			if err == nil || !strings.Contains(err.Error(), tc.hint) {
+				t.Fatalf("ls %s error = %v, want it to mention %q", tc.arg, err, tc.hint)
+			}
+			var usage *UsageError
+			if got := errors.As(err, &usage); got != tc.usage {
+				t.Errorf("ls %s usage error = %t, want %t (%v)", tc.arg, got, tc.usage, err)
+			}
+			if out != "" {
+				t.Errorf("ls %s stdout = %q, want nothing", tc.arg, out)
+			}
+			mock.mu.Lock()
+			defer mock.mu.Unlock()
+			if len(mock.requests) != 0 {
+				t.Errorf("ls %s sent %v, want no listing", tc.arg, mock.requests)
+			}
+		})
+	}
+	// With a default bucket, "acct:" is that bucket's root.
+	out, _, err := runCLI(t, "ls", "local:")
 	if err != nil {
 		t.Fatal(err)
 	}
-	var got []string
-	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
-		got = append(got, strings.Join(strings.Fields(line), " "))
-	}
-	if want := "BUCKET b/,BUCKET other/"; strings.Join(got, ",") != want {
-		t.Errorf("ls plain: = %q, want %q", strings.Join(got, ","), want)
-	}
-	if !strings.Contains(errOut, `account "plain" has no default bucket`) {
-		t.Errorf("stderr = %q, want it to explain the missing default bucket", errOut)
-	}
-	if !strings.Contains(errOut, "scc use plain://<bucket>") {
-		t.Errorf("stderr = %q, want it to show how to set a default bucket", errOut)
-	}
-
-	same, _, err := runCLI(t, "ls", "plain:/")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if same != out {
-		t.Errorf("ls plain:/ = %q, want the same listing as plain: %q", same, out)
-	}
-	// The bare name and the double-slash root name the same place.
-	for _, arg := range []string{"plain", "plain://", "plain:///"} {
-		root, rootErrOut, err := runCLI(t, "ls", arg)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if root != out {
-			t.Errorf("ls %s = %q, want the same listing as plain: %q", arg, root, out)
-		}
-		if rootErrOut != errOut {
-			t.Errorf("ls %s stderr = %q, want the same hint as plain: %q", arg, rootErrOut, errOut)
-		}
+	if !strings.Contains(out, "a.txt") {
+		t.Errorf("ls local: = %q, want the default bucket's contents", out)
 	}
 }
 
-// A default bucket changes what "acct:" lists, but not the account root: a
-// bare account name and "acct://" still list buckets, and the hint points at
-// the default bucket instead of a missing one.
-func TestLSAccountRootWithDefaultBucket(t *testing.T) {
-	mock := newS3Mock(t, []string{"a.txt"}, false) // account "local", default bucket "b"
+// lb prints bucket names one per line, takes the account in any form that
+// stops at the account, and ignores the default bucket.
+func TestLB(t *testing.T) {
+	mock := newS3Mock(t, nil, false) // account "local", default bucket "b"
 	mock.buckets = []string{"b", "other"}
+	addPlainAccount(t, mock)
 
-	for _, arg := range []string{"local", "local://", "local:///"} {
-		out, errOut, err := runCLI(t, "ls", arg)
+	for _, args := range [][]string{
+		{"lb", "local"}, {"lb", "local:"}, {"lb", "local://"}, {"lb", "plain"},
+	} {
+		out, errOut, err := runCLI(t, args...)
 		if err != nil {
-			t.Fatal(err)
+			t.Fatalf("%s: %v", strings.Join(args, " "), err)
 		}
-		var got []string
-		for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
-			got = append(got, strings.Join(strings.Fields(line), " "))
+		if want := "b\nother\n"; out != want {
+			t.Errorf("%s = %q, want %q", strings.Join(args, " "), out, want)
 		}
-		if want := "BUCKET b/,BUCKET other/"; strings.Join(got, ",") != want {
-			t.Errorf("ls %s = %q, want %q", arg, strings.Join(got, ","), want)
-		}
-		if !strings.Contains(errOut, `uses default bucket "b"`) || !strings.Contains(errOut, "local:/") {
-			t.Errorf("ls %s stderr = %q, want the default-bucket hint", arg, errOut)
+		if errOut != "" {
+			t.Errorf("%s stderr = %q, want nothing", strings.Join(args, " "), errOut)
 		}
 	}
-	// "acct:" keeps meaning the default bucket's root.
-	root, _, err := runCLI(t, "ls", "local:")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(root, "a.txt") || strings.Contains(root, "BUCKET") {
-		t.Errorf("ls local: = %q, want the default bucket's contents", root)
+	for _, arg := range []string{"local://b", "local:/docs", "local://b/k"} {
+		_, _, err := runCLI(t, "lb", arg)
+		var usage *UsageError
+		if err == nil || !errors.As(err, &usage) || !strings.Contains(err.Error(), "expected <account>") {
+			t.Errorf("lb %s error = %v, want a usage error", arg, err)
+		}
 	}
 	// mb and rb must still name a bucket outright.
 	if _, _, err := runCLI(t, "mb", "local://"); err == nil {
 		t.Error("mb local:// should fail without a bucket name")
+	}
+	// The old buckets command is gone.
+	if _, _, err := runCLI(t, "buckets", "local"); err == nil || !strings.Contains(err.Error(), `unknown command "buckets"`) {
+		t.Errorf("buckets local error = %v, want unknown command", err)
 	}
 }

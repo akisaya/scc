@@ -34,10 +34,10 @@ func helpCmd(args []string) error {
 	usage, description, options, examples := "", "", "", ""
 	switch name {
 	case "ls":
-		usage = "scc ls [-p] [-r] [-n N] <account> | <account>:[/path] | <account>://bucket[/path]"
-		description = "List a file or directory. A trailing / explicitly selects a directory. A bare account name or <account>:// lists the buckets, with or without a default bucket."
+		usage = "scc ls [-p] [-r] [-n N] <S3-path>"
+		description = "List a file or directory. A trailing / explicitly selects a directory.\nThe path must lie inside a bucket; to list buckets, use scc lb <account>."
 		options = "  -p       match a raw S3 prefix\n  -r       list all directory levels\n  -n N     entry limit (terminal: 100; piped: unlimited; 0: unlimited)\n"
-		examples = "scc ls minio\nscc ls minio://\nscc ls minio:/abc.txt\nscc ls -r minio:/docs\nscc ls -p -r minio:/reports/202"
+		examples = "scc ls minio:/abc.txt\nscc ls -r minio:/docs\nscc ls -p -r minio:/reports/202\nscc ls minio://data/"
 	case "get":
 		usage = "scc get [-p] [-r] [--skip-existing] <S3-source> [local-path]"
 		description = "Download from S3. The local destination defaults to the current directory.\nFiles are saved atomically; directories copy their contents."
@@ -61,9 +61,9 @@ func helpCmd(args []string) error {
 	case "cat":
 		usage, description = "scc cat <S3-file>", "Write an exact object's contents to stdout."
 		examples = "scc cat minio:/docs/README.md"
-	case "buckets":
-		usage, description = "scc buckets <account>", "List buckets regardless of the account's default bucket. The same listing as scc ls <account>://."
-		examples = "scc buckets minio\nscc ls minio://"
+	case "lb":
+		usage, description = "scc lb <account>", "List the account's buckets, one name per line. The default bucket does not apply."
+		examples = "scc lb minio"
 	case "mb", "rb":
 		usage = "scc " + name + " <account>://bucket"
 		description = "Create a bucket."

@@ -80,11 +80,11 @@ scc web               # 网页界面
 
 | 路径 | 含义 |
 | --- | --- |
-| `acct:` | 账号默认桶的根目录（未设置默认桶时列出桶） |
-| `acct:/dir/file` | 默认桶内的路径；未设置默认桶时为错误 |
+| `acct:` | 账号默认桶的根目录 |
+| `acct:/dir/file` | 默认桶内的路径 |
 | `acct://bucket/key` | 显式指定的桶，始终不受默认桶影响 |
 
-`acct:/`（斜杠后没有路径）与 `acct:` 等价：没有默认桶时同样列出桶，只有带路径的写法才要求默认桶。
+`acct:/`（斜杠后没有路径）与 `acct:` 等价。未设置默认桶时，单斜杠写法不指向任何桶，只能用 `acct://bucket/key`。列桶用 `scc lb acct`。
 
 
 ## 命令行
@@ -98,20 +98,20 @@ scc <command> [args]
 | `accounts add <name> [flags]` | 添加或更新账号 |
 | `accounts list` / `accounts rm <name>` | 列出账号 / 删除账号 |
 | `use <acct>://bucket` | 把 `bucket` 设为该账号的默认桶（使用 `<acct>:` 清除） |
-| `buckets <acct>` | 列桶，不受默认桶影响（同 `ls <acct>://`） |
-| `ls [-p] [-r] [-n N] <acct>` / `<acct>:[/path]` / `<acct>://bucket[/path]` | 列桶、文件或目录；裸账号名和 `<acct>://` 始终列桶；`-p` 按原始前缀匹配，`-r` 展开所有层级，`-n` 限制条数（终端默认 100，`0` 为全部） |
+| `ls [-p] [-r] [-n N] <acct>:[/path]` / `<acct>://bucket[/path]` | 列文件或目录；`-p` 按原始前缀匹配，`-r` 展开所有层级，`-n` 限制条数（终端默认 100，`0` 为全部） |
 | `cat <acct>:/key` / `<acct>://bucket/key` | 把对象写到标准输出 |
 | `cp [-p] [-r] [--skip-existing] <src> <dst>` | 本地与 S3 互拷，或 S3 之间拷贝；可跳过已有目标 |
 | `get [-p] [-r] [--skip-existing] <src> [dst]` | 下载到本地，省略目标时保存到当前目录；可跳过已有文件 |
 | `put [-r] [--skip-existing] <src> <dst>` | 上传本地文件或目录内容到 S3；可跳过已有对象 |
 | `rm [-p] [-r] [--dry-run] [--log FILE] <S3-path>` | 删除文件或目录；`-p` 按原始前缀匹配，`--dry-run` 预览，`--log` 写出逐条结果 |
+| `lb <acct>` | 列桶，不受默认桶影响 |
 | `mb` / `rb <acct>://bucket` | 创建桶 / 删除空桶（必须写桶名） |
 | `web [-addr host:port]` | 启动网页界面 |
 | `version` / `-v` | 打印版本号（由发布构建注入） |
 | `help [command]` / `<command> --help` | 显示用法、参数和示例 |
 
 ```bash
-scc ls minio                           # 列桶（同 scc ls minio://）
+scc lb minio                           # 列桶
 scc ls minio:/abc.txt                  # 列出指定文件的大小、修改时间和名称
 scc ls -p minio:/reports/202           # 按前缀寻找文件或目录，只展示一层
 scc ls -p -r minio:/reports/202         # 展开全部匹配对象，输出完整 key

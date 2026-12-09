@@ -112,7 +112,7 @@ cat <<EOF
 ----------------------------------------------------------------
 export SCC_CONFIG=$CONFIG
 scc ls mock:/          # 演示数据
-scc buckets mock       # demo / photos / paging / archive
+scc lb mock            # demo / photos / paging / archive
 scc web                # 网页界面 http://127.0.0.1:8080
 
 停掉 mock:  kill \$(cat $WORK/moto.pid)
