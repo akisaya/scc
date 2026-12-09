@@ -43,3 +43,16 @@ test("a hash that is not a location parses to null", () => {
     assert.equal(parseHash(), null, h);
   }
 });
+
+test("prefixes with empty segments survive the hash too", () => {
+  for (const p of ["/", "/x/", "a//b/", "a//b", "//", "/x", "a/b//"]) {
+    at(p);
+    location.hash = stateHash();
+    assert.deepEqual(parseHash(), { acct: "mock", bucket: "models", prefix: p }, location.hash);
+  }
+  at("/x/");
+  assert.equal(stateHash(), "#/mock/models?prefix=%2Fx%2F");
+  // ordinary folders keep the readable form
+  at("a/b/");
+  assert.equal(stateHash(), "#/mock/models/a/b");
+});

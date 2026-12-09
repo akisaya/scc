@@ -184,3 +184,96 @@ func TestAccountNamesTheMissingVariable(t *testing.T) {
 		t.Fatalf("error = %v, want the field and the variable name", err)
 	}
 }
+
+// Saving after a CLI change keeps the comments of a hand-edited file next to
+// the keys and accounts they were written for.
+func TestSaveKeepsComments(t *testing.T) {
+	p := filepath.Join(t.TempDir(), "config.yaml")
+	t.Setenv("SCC_CONFIG", p)
+	const original = `# scc config, edited by hand
+listen: 127.0.0.1:8080 # local only
+token: ""
+accounts:
+    # the lab MinIO
+    - name: lab
+      endpoint: http://10.0.0.5:9000
+      access_key: k
+      secret_key: env:LAB_SECRET # from the keychain
+    # scratch account, safe to delete
+    - name: scratch
+      endpoint: http://127.0.0.1:9000
+      access_key: k
+      secret_key: s
+`
+	if err := os.WriteFile(p, []byte(original), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Remove the first account and change the other: comments follow by name.
+	c.Remove("lab")
+	if err := c.SetDefaultBucket("scratch", "data"); err != nil {
+		t.Fatal(err)
+	}
+	if err := c.Save(); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := string(b)
+	for _, want := range []string{"# scc config, edited by hand", "# local only", "# scratch account, safe to delete", "default_bucket: data"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("saved file lost %q:\n%s", want, got)
+		}
+	}
+	for _, gone := range []string{"the lab MinIO", "from the keychain"} {
+		if strings.Contains(got, gone) {
+			t.Errorf("comment %q of the removed account is still there:\n%s", gone, got)
+		}
+	}
+}
+
+// The file is replaced in one step, through a symlink when there is one, and
+// no temporary file stays behind.
+func TestSaveReplacesTheFileAtomically(t *testing.T) {
+	dir := t.TempDir()
+	real := filepath.Join(dir, "dotfiles", "scc.yaml")
+	if err := os.MkdirAll(filepath.Dir(real), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(real, []byte("listen: 127.0.0.1:9999\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(dir, "config.yaml")
+	if err := os.Symlink(real, link); err != nil {
+		t.Skip("symlinks unavailable:", err)
+	}
+	t.Setenv("SCC_CONFIG", link)
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	c.Upsert(Account{Name: "a", AccessKey: "k", SecretKey: "s"})
+	if err := c.Save(); err != nil {
+		t.Fatal(err)
+	}
+	if fi, err := os.Lstat(link); err != nil || fi.Mode()&os.ModeSymlink == 0 {
+		t.Errorf("the symlink was replaced: %v", err)
+	}
+	b, _ := os.ReadFile(real)
+	if !strings.Contains(string(b), "name: a") || !strings.Contains(string(b), "127.0.0.1:9999") {
+		t.Errorf("target file = %q", b)
+	}
+	for _, d := range []string{dir, filepath.Dir(real)} {
+		entries, _ := os.ReadDir(d)
+		for _, e := range entries {
+			if strings.HasPrefix(e.Name(), ".scc-config-") {
+				t.Errorf("temporary file %s left in %s", e.Name(), d)
+			}
+		}
+	}
+}

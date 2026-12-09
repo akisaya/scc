@@ -2,6 +2,7 @@ package web
 
 import (
 	"context"
+	"crypto/subtle"
 	"embed"
 	"encoding/json"
 	"errors"
@@ -13,6 +14,7 @@ import (
 	"mime"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"os/signal"
 	"path"
@@ -32,41 +34,16 @@ import (
 var static embed.FS
 
 func Serve(cfg *config.Config, version string) error {
-	mux := http.NewServeMux()
-
-	index, err := renderIndex(version)
+	handler, err := newHandler(cfg, version)
 	if err != nil {
 		return err
 	}
-
-	mux.HandleFunc("GET /api/accounts", handleAccounts)
-	mux.HandleFunc("POST /api/accounts", handleAddAccount)
-	mux.HandleFunc("GET /api/b/{acct}/buckets", handleBuckets)
-	mux.HandleFunc("POST /api/b/{acct}/buckets", handleMkBucket)
-	mux.HandleFunc("DELETE /api/b/{acct}/buckets/{bucket}", handleRmBucket)
-	mux.HandleFunc("GET /api/b/{acct}/objects/{bucket}", handleList)
-	mux.HandleFunc("GET /api/b/{acct}/raw/{bucket}/{key...}", handleGet)
-	mux.HandleFunc("PUT /api/b/{acct}/raw/{bucket}/{key...}", handlePut)
-	mux.HandleFunc("DELETE /api/b/{acct}/raw/{bucket}/{key...}", handleDelete)
-	mux.HandleFunc("POST /api/b/{acct}/copy", handleCopy)
-	mux.HandleFunc("POST /api/b/{acct}/stat", handleStat)
-
-	sub, err := fs.Sub(static, "static")
-	if err != nil {
-		return err
-	}
-	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(sub)))
-	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		w.Write(index)
-	})
-
 	srv := &http.Server{
 		Addr:              cfg.Listen,
-		Handler:           logRequests(auth(cfg.Token, defaultHeaders(mux))),
+		Handler:           handler,
 		ReadHeaderTimeout: 10 * time.Second,
 	}
-	fmt.Printf("scc web on http://%s\n", cfg.Listen)
+	fmt.Printf("scc web on %s\n", displayURL(cfg.Listen))
 	if cfg.Token == "" && !isLocal(cfg.Listen) {
 		fmt.Fprintln(os.Stderr, "warning: no token set and the listener is not local-only.")
 		fmt.Fprintln(os.Stderr, "         anyone who can reach this port can use your S3 credentials.")
@@ -84,6 +61,91 @@ func Serve(cfg *config.Config, version string) error {
 		defer cancel()
 		return srv.Shutdown(ctx)
 	}
+}
+
+// newHandler builds the whole server: the routes behind the token check and,
+// without a token, the Host check.
+func newHandler(cfg *config.Config, version string) (http.Handler, error) {
+	mux := http.NewServeMux()
+
+	index, err := renderIndex(version)
+	if err != nil {
+		return nil, err
+	}
+
+	mux.HandleFunc("GET /api/accounts", handleAccounts)
+	mux.HandleFunc("POST /api/accounts", handleAddAccount)
+	mux.HandleFunc("GET /api/b/{acct}/buckets", handleBuckets)
+	mux.HandleFunc("POST /api/b/{acct}/buckets", handleMkBucket)
+	mux.HandleFunc("DELETE /api/b/{acct}/buckets/{bucket}", handleRmBucket)
+	mux.HandleFunc("GET /api/b/{acct}/objects/{bucket}", handleList)
+	mux.HandleFunc("GET /api/b/{acct}/raw/{bucket}/{key...}", handleGet)
+	mux.HandleFunc("PUT /api/b/{acct}/raw/{bucket}/{key...}", handlePut)
+	mux.HandleFunc("DELETE /api/b/{acct}/raw/{bucket}/{key...}", handleDelete)
+	mux.HandleFunc("POST /api/b/{acct}/copy", handleCopy)
+	mux.HandleFunc("POST /api/b/{acct}/stat", handleStat)
+
+	sub, err := fs.Sub(static, "static")
+	if err != nil {
+		return nil, err
+	}
+	mux.Handle("GET /static/", http.StripPrefix("/static/", http.FileServerFS(sub)))
+	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Write(index)
+	})
+
+	handler := auth(cfg.Token, defaultHeaders(mux))
+	if cfg.Token == "" {
+		handler = checkHost(cfg.Listen, handler)
+	}
+	return logRequests(handler), nil
+}
+
+// displayURL is the address to print. A listener on every interface (":8080",
+// "0.0.0.0:8080") is reachable on this machine through 127.0.0.1.
+func displayURL(listen string) string {
+	host, port, err := net.SplitHostPort(listen)
+	if err != nil {
+		return "http://" + listen
+	}
+	if ip := net.ParseIP(host); host == "" || (ip != nil && ip.IsUnspecified()) {
+		return fmt.Sprintf("http://127.0.0.1:%s (listening on all interfaces)", port)
+	}
+	return "http://" + net.JoinHostPort(host, port)
+}
+
+// checkHost refuses requests whose Host header does not name this server.
+// Without a token, the browser's same-origin rule is all that keeps another
+// web page away from the API, and DNS rebinding gets around it: the page points
+// its own host name at 127.0.0.1, so its requests become same-origin and carry
+// that name as Host. IP literals and localhost cannot be rebound like that.
+func checkHost(listen string, next http.Handler) http.Handler {
+	listenHost, _, _ := net.SplitHostPort(listen)
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !hostAllowed(r.Host, listenHost) {
+			http.Error(w, fmt.Sprintf("scc web: refusing a request for host %q; open the address scc web printed, or set a token in the config to use other host names", r.Host), http.StatusForbidden)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func hostAllowed(host, listenHost string) bool {
+	if h, _, err := net.SplitHostPort(host); err == nil {
+		host = h
+	}
+	host = strings.ToLower(strings.TrimSuffix(strings.Trim(host, "[]"), "."))
+	switch {
+	case host == "":
+		return false
+	case net.ParseIP(host) != nil:
+		return true
+	case host == "localhost", strings.HasSuffix(host, ".localhost"):
+		// Browsers resolve *.localhost to the loopback address themselves.
+		return true
+	}
+	return listenHost != "" && strings.EqualFold(host, strings.TrimSuffix(listenHost, "."))
 }
 
 const versionPlaceholder = "{{SCC_VERSION}}"
@@ -110,9 +172,21 @@ func logRequests(next http.Handler) http.Handler {
 		start := time.Now()
 		rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
 		next.ServeHTTP(rec, r)
-		log.Printf("%s %s %d %s", r.Method, r.URL.RequestURI(), rec.status,
+		log.Printf("%s %s %d %s", r.Method, loggedURI(r.URL), rec.status,
 			time.Since(start).Round(time.Millisecond))
 	})
+}
+
+// loggedURI is the request URI with the token, if any, taken out.
+func loggedURI(u *url.URL) string {
+	q := u.Query()
+	if !q.Has("token") {
+		return u.RequestURI()
+	}
+	q.Set("token", "REDACTED")
+	redacted := *u
+	redacted.RawQuery = q.Encode()
+	return redacted.RequestURI()
 }
 
 type statusRecorder struct {
@@ -141,29 +215,59 @@ func defaultHeaders(next http.Handler) http.Handler {
 	})
 }
 
-// activeTypes are rendered by the browser as a document, and a document can run
-// script. Served from this origin it would reach the API the UI uses, so an
-// uploaded .html could list or delete objects. The sandbox CSP below gives those
-// responses an opaque origin and no script, while the markup still renders.
-var activeTypes = map[string]bool{
-	"text/html":             true,
-	"application/xhtml+xml": true,
-	"image/svg+xml":         true,
-	"text/xml":              true,
-	"application/xml":       true,
+// objectHeaders sets the type of an object's response. Anyone who can write to
+// the bucket chooses an object's type, so it is not a promise this origin made:
+// a document type such as text/html, a "+xml" type, or a header that only a
+// browser can make sense of ("text/html; x") would run script on this origin,
+// where it can reach the API the UI uses. Every object response therefore gets
+// the sandbox CSP, which keeps the markup rendering but gives it an opaque
+// origin and no script. PDFs are the exception: browsers refuse to start their
+// PDF viewer in a sandboxed document, and the viewer runs a PDF's own scripts
+// apart from this origin. Their type is sent in its parsed form, so the browser
+// reads exactly what was checked.
+func objectHeaders(h http.Header, ct string) {
+	if ct == "" {
+		// Go sniffs the body for a type; the sandbox covers whatever it picks.
+		h.Set("Content-Security-Policy", "sandbox")
+		return
+	}
+	mediaType, params, err := mime.ParseMediaType(ct)
+	if err != nil {
+		h.Set("Content-Type", "application/octet-stream")
+		h.Set("Content-Security-Policy", "sandbox")
+		return
+	}
+	if formatted := mime.FormatMediaType(mediaType, params); formatted != "" {
+		ct = formatted
+	} else {
+		ct = mediaType
+	}
+	h.Set("Content-Type", ct)
+	if mediaType != "application/pdf" {
+		h.Set("Content-Security-Policy", "sandbox")
+	}
 }
 
+// isLocal reports whether addr only listens on the loopback interface. An empty
+// host (":8080") listens on every interface.
 func isLocal(addr string) bool {
 	host, _, err := net.SplitHostPort(addr)
 	if err != nil {
 		return false
 	}
-	if host == "" || host == "localhost" {
+	if host == "localhost" {
 		return true
 	}
 	ip := net.ParseIP(host)
 	return ip != nil && ip.IsLoopback()
 }
+
+const (
+	tokenCookie = "scc_token"
+	// tokenCookieAge keeps a browser signed in across restarts, so the token
+	// is typed once per month rather than once per browser session.
+	tokenCookieAge = 30 * 24 * 60 * 60
+)
 
 // auth accepts the token as a bearer header, a ?token= query param, or the cookie
 // that the query param sets so the browser only sees the token once.
@@ -171,21 +275,32 @@ func auth(token string, next http.Handler) http.Handler {
 	if token == "" {
 		return next
 	}
+	match := func(v string) bool { return subtle.ConstantTimeCompare([]byte(v), []byte(token)) == 1 }
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.URL.Query().Get("token") == token {
-			http.SetCookie(w, &http.Cookie{Name: "scc_token", Value: token, Path: "/", HttpOnly: true, SameSite: http.SameSiteStrictMode})
+		if q := r.URL.Query().Get("token"); q != "" && match(q) {
+			if strings.HasPrefix(r.URL.Path, "/api/") {
+				// A script calling the API wants the answer, not the page.
+				next.ServeHTTP(w, r)
+				return
+			}
+			// Lax rather than Strict: a link to this page from another site
+			// (a chat message, a bookmark manager) still arrives signed in.
+			// Cross-site requests other than top-level navigation carry no
+			// cookie either way, and navigation can only read.
+			http.SetCookie(w, &http.Cookie{Name: tokenCookie, Value: token, Path: "/", MaxAge: tokenCookieAge, HttpOnly: true, SameSite: http.SameSiteLaxMode})
 			http.Redirect(w, r, "/", http.StatusSeeOther)
 			return
 		}
-		if c, err := r.Cookie("scc_token"); err == nil && c.Value == token {
+		if c, err := r.Cookie(tokenCookie); err == nil && match(c.Value) {
 			next.ServeHTTP(w, r)
 			return
 		}
-		if strings.TrimPrefix(r.Header.Get("Authorization"), "Bearer ") == token {
+		if v, ok := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer "); ok && match(v) {
 			next.ServeHTTP(w, r)
 			return
 		}
-		http.Error(w, "unauthorized", http.StatusUnauthorized)
+		w.Header().Set("WWW-Authenticate", `Bearer realm="scc"`)
+		http.Error(w, "unauthorized: open this address once with ?token=<the token from the scc config file>, or send Authorization: Bearer <token>", http.StatusUnauthorized)
 	})
 }
 
@@ -216,7 +331,15 @@ func handleAccounts(w http.ResponseWriter, r *http.Request) {
 	}
 	out := make([]row, 0, len(cfg.Accounts))
 	for _, a := range cfg.Accounts {
-		out = append(out, row{Name: a.Name, Endpoint: a.Endpoint, DefaultBucket: a.DefaultBucket})
+		// env: references are resolved, as every other request resolves them;
+		// the UI would otherwise open a bucket literally named "env:B". An
+		// account whose variables are unset shows without a default bucket and
+		// reports the missing variable when it is used.
+		item := row{Name: a.Name, Endpoint: a.Endpoint}
+		if resolved, err := cfg.Account(a.Name); err == nil {
+			item.Endpoint, item.DefaultBucket = resolved.Endpoint, resolved.DefaultBucket
+		}
+		out = append(out, item)
 	}
 	writeJSON(w, out)
 }
@@ -243,6 +366,10 @@ func handleAddAccount(w http.ResponseWriter, r *http.Request) {
 	}
 	if body.AccessKey == "" || body.SecretKey == "" {
 		http.Error(w, "access_key and secret_key are required", http.StatusBadRequest)
+		return
+	}
+	if b := strings.TrimSpace(body.DefaultBucket); !strings.HasPrefix(b, "env:") && strings.ContainsAny(b, ":/") {
+		http.Error(w, fmt.Sprintf("default_bucket takes a bucket name, got %q", b), http.StatusBadRequest)
 		return
 	}
 	cfg, err := config.Load()
@@ -387,15 +514,7 @@ func handleGet(w http.ResponseWriter, r *http.Request) {
 			ct = guess
 		}
 	}
-	if ct != "" {
-		h.Set("Content-Type", ct)
-		// A key can be uploaded by anyone who can write to the bucket, so the type
-		// is not a promise this origin made. Render it, but never as a scriptable
-		// document on this origin.
-		if mediaType, _, err := mime.ParseMediaType(ct); err == nil && activeTypes[mediaType] {
-			h.Set("Content-Security-Policy", "sandbox")
-		}
-	}
+	objectHeaders(h, ct)
 	if out.ContentLength != nil {
 		h.Set("Content-Length", strconv.FormatInt(*out.ContentLength, 10))
 	}
@@ -455,6 +574,11 @@ func handleDelete(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if strings.HasSuffix(key, "/") || r.URL.Query().Get("recursive") == "1" {
+		// A recursive delete removes the directory key/, never every key that
+		// merely starts with the name: "docs" must not take "docs-old/" along.
+		if !strings.HasSuffix(key, "/") {
+			key += "/"
+		}
 		if _, err := c.DeletePrefix(r.Context(), bucket, key); err != nil {
 			writeErr(w, err)
 			return
@@ -526,15 +650,16 @@ func handleStat(w http.ResponseWriter, r *http.Request) {
 		if key == "" {
 			continue
 		}
-		if _, err := c.Stat(r.Context(), body.Bucket, key); err != nil {
-			// A missing key is the answer, not a failure; anything else is real.
-			if s3x.IsNotFound(err) {
-				continue
-			}
+		// Without ListBucket permission S3 answers a HEAD for a missing key with
+		// 403 rather than 404; Exists falls back to listing for that case.
+		found, err := c.Exists(r.Context(), body.Bucket, key)
+		if err != nil {
 			writeErr(w, err)
 			return
 		}
-		existing = append(existing, key)
+		if found {
+			existing = append(existing, key)
+		}
 	}
 	writeJSON(w, map[string]any{"existing": existing})
 }
@@ -572,7 +697,7 @@ func writeErr(w http.ResponseWriter, err error) {
 	} else if strings.Contains(err.Error(), "not found") {
 		code = http.StatusNotFound
 	}
-	msg := err.Error()
+	msg := s3x.Describe(err)
 	if h := s3x.Hint(err); h != "" {
 		msg += "\n" + h
 	}

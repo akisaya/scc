@@ -7,6 +7,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -48,7 +49,9 @@ func listServer(t *testing.T, keys []string) *httptest.Server {
 	}))
 }
 
-func TestListCappedStopsAtOnePage(t *testing.T) {
+// S3 returns at most 1000 keys a page whatever MaxKeys asks for, so a capped
+// listing keeps paging until it has the entries it was asked for.
+func TestListCappedFollowsShortPages(t *testing.T) {
 	srv := listServer(t, []string{"a.txt", "b.txt", "c.txt"})
 	defer srv.Close()
 
@@ -60,8 +63,25 @@ func TestListCappedStopsAtOnePage(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(got.Objects) != 1 || !got.Truncated {
-		t.Fatalf("capped list = %d objects, truncated=%t; want 1, true", len(got.Objects), got.Truncated)
+	if len(got.Objects) != 3 || got.Truncated {
+		t.Fatalf("capped list = %d objects, truncated=%t; want 3, false", len(got.Objects), got.Truncated)
+	}
+}
+
+func TestListCappedStopsAtTheLimit(t *testing.T) {
+	srv := listServer(t, []string{"a.txt", "b.txt", "c.txt"})
+	defer srv.Close()
+
+	c, err := Open(config.Account{Name: "t", Endpoint: srv.URL, AccessKey: "k", SecretKey: "s", PathStyle: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := c.List(context.Background(), "b", "", false, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Objects) != 1 || !got.Truncated || got.Cursor != "tok" {
+		t.Fatalf("capped list = %d objects, truncated=%t, cursor %q; want 1, true, tok", len(got.Objects), got.Truncated, got.Cursor)
 	}
 }
 
@@ -138,5 +158,41 @@ func TestObjectJSONUsesSnakeCase(t *testing.T) {
 	const want = `{"key":"docs/a.txt","size":7,"last_modified":"2026-01-02T03:04:05Z","etag":"abc"}`
 	if string(b) != want {
 		t.Fatalf("got  %s\nwant %s", b, want)
+	}
+}
+
+// AWS outside us-east-1 rejects CreateBucket without a location constraint;
+// MkBucket sends the region only after being told so.
+func TestMkBucketRetriesWithLocationConstraint(t *testing.T) {
+	var bodies []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		b, _ := io.ReadAll(r.Body)
+		bodies = append(bodies, string(b))
+		if !strings.Contains(string(b), "LocationConstraint") {
+			w.WriteHeader(http.StatusBadRequest)
+			io.WriteString(w, `<Error><Code>IllegalLocationConstraintException</Code><Message>The unspecified location constraint is incompatible for the region specific endpoint this request was sent to.</Message></Error>`)
+			return
+		}
+	}))
+	defer srv.Close()
+	c, err := Open(config.Account{Name: "t", Endpoint: srv.URL, Region: "eu-west-1", AccessKey: "k", SecretKey: "s", PathStyle: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := c.MkBucket(context.Background(), "nb"); err != nil {
+		t.Fatal(err)
+	}
+	if len(bodies) != 2 || bodies[0] != "" || !strings.Contains(bodies[1], "<LocationConstraint>eu-west-1</LocationConstraint>") {
+		t.Errorf("CreateBucket bodies = %q, want an empty one, then one naming eu-west-1", bodies)
+	}
+}
+
+func TestEscapeCopySourceEncodesReservedCharacters(t *testing.T) {
+	got := escapeCopySource("b", "dir/a+b c&d=e?.txt")
+	if want := "b/dir/a%2Bb%20c%26d%3De%3F.txt"; got != want {
+		t.Errorf("escapeCopySource = %q, want %q", got, want)
+	}
+	if got := escapeCopySource("b", "中/x~y_z-1.0"); got != "b/%E4%B8%AD/x~y_z-1.0" {
+		t.Errorf("escapeCopySource = %q", got)
 	}
 }

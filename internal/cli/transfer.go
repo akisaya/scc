@@ -178,10 +178,16 @@ func (t *transfer) skip(dst string) {
 	fmt.Fprintf(os.Stderr, "skipped %s (already exists)\n", dst)
 }
 
-func (t *transfer) finish() {
+// finish prints the summary. A command that failed before anything was
+// transferred or skipped leaves it out: its error says everything, and a line
+// of zeros above it is only noise.
+func (t *transfer) finish(err error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
 	t.clear()
+	if err != nil && t.completed == 0 && t.skipped == 0 {
+		return
+	}
 	fmt.Fprintf(os.Stderr, "%s %d file(s), %s; skipped %d\n", t.action, t.completed, humanSize(t.bytes), t.skipped)
 }
 

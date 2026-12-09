@@ -81,12 +81,15 @@ function crumbs() {
   rootItem.append(root);
   list.append(rootItem);
   let acc = "";
-  for (const part of state.prefix.split("/").filter(Boolean)) {
+  // Empty segments are folders too ("/x/" is the folder "" holding "x/"), so
+  // only the slash that ends a directory prefix is dropped before splitting.
+  const body = state.prefix.endsWith("/") ? state.prefix.slice(0, -1) : state.prefix;
+  for (const part of body === "" ? [] : body.split("/")) {
     acc += part + "/";
     // the last part of a partial prefix ("many/shard_03") is not a directory
     const target = state.prefix.startsWith(acc) ? acc : state.prefix;
     const a = locLink(state.acct, state.bucket, target);
-    a.textContent = part;
+    a.textContent = part || "（空名）";
     const item = document.createElement("li");
     item.append(a);
     list.append(item);

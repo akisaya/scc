@@ -20,7 +20,16 @@ export async function api(path, opts = {}) {
   return ct.includes("json") ? res.json() : res.text();
 }
 
-const encKey = (k) => k.split("/").map(encodeURIComponent).join("/");
-export const rawUrl = (key, download) =>
-  `/api/b/${encodeURIComponent(state.acct)}/raw/${encodeURIComponent(state.bucket)}/${encKey(key)}` +
+// here is the current location, copied. An operation that outlives a click
+// (an upload, a batch delete, a rename) takes it when it starts, so moving to
+// another bucket or folder meanwhile cannot send the rest of it there.
+export const here = () => ({ acct: state.acct, bucket: state.bucket, prefix: state.prefix });
+
+// The whole key is one encoded component, slashes included. Left raw, "a//b",
+// "a/./b" or a leading "/" form a path the server cleans up and redirects to a
+// different key, and fetch follows that redirect with the same DELETE or PUT.
+export const encKey = (k) => encodeURIComponent(k);
+
+export const rawUrl = (key, download, loc = state) =>
+  `/api/b/${encodeURIComponent(loc.acct)}/raw/${encodeURIComponent(loc.bucket)}/${encKey(key)}` +
   (download ? "?download=1" : "");

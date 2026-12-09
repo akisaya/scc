@@ -3,7 +3,7 @@
 import { $ } from "./dom.js";
 import { state } from "./state.js";
 import { base } from "./format.js";
-import { api, rawUrl } from "./api.js";
+import { api, here, rawUrl } from "./api.js";
 import { hideBar, showBar, flash } from "./toast.js";
 import { askConfirm } from "./dialogs.js";
 import { load } from "./browse.js";
@@ -26,6 +26,7 @@ export function initSelection() {
   };
 
   $("#seldownload").onclick = () => {
+    const loc = here();
     const files = [...state.selected].filter((k) => !k.endsWith("/"));
     if (!files.length) {
       flash("目录不能直接下载；进入目录后再选择里面的文件", true);
@@ -38,7 +39,7 @@ export function initSelection() {
     files.forEach((k, i) => {
       setTimeout(() => {
         const a = document.createElement("a");
-        a.href = rawUrl(k, true);
+        a.href = rawUrl(k, true, loc);
         a.download = base(k);
         document.body.append(a);
         a.click();
@@ -50,6 +51,8 @@ export function initSelection() {
   $("#seldelete").onclick = async () => {
     const keys = [...state.selected];
     if (!keys.length) return;
+    // the selected keys belong to this bucket, wherever the user goes meanwhile
+    const loc = here();
     const dirs = keys.filter((k) => k.endsWith("/")).length;
     const label = `删除已选的 ${keys.length} 项${dirs ? `（其中 ${dirs} 个目录会被递归删除）` : ""}？`;
     if (!(await askConfirm(label + "\n这个操作无法撤销。", "删除"))) return;
@@ -60,7 +63,7 @@ export function initSelection() {
       const k = keys[i];
       showBar(`删除 ${i + 1}/${keys.length}`, ((i + 1) / keys.length) * 100);
       try {
-        await api(rawUrl(k) + (k.endsWith("/") ? "?recursive=1" : ""), { method: "DELETE" });
+        await api(rawUrl(k, false, loc) + (k.endsWith("/") ? "?recursive=1" : ""), { method: "DELETE" });
         ok++;
       } catch (e) {
         fail++;

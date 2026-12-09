@@ -23,7 +23,7 @@ func main() {
 		}
 	}
 	if err := cli.Run(os.Args[1:], version); err != nil {
-		fmt.Fprintln(os.Stderr, "scc:", err)
+		fmt.Fprintln(os.Stderr, "scc:", s3x.Describe(err))
 		if h := s3x.Hint(err); h != "" {
 			fmt.Fprintln(os.Stderr, "hint:", h)
 		}

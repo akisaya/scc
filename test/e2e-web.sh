@@ -91,7 +91,16 @@ check "download disposition" "1" "$(curl -s -D- -o /dev/null "$BASE/api/b/local/
 # run script gets a sandbox, and no response lets the browser re-type it
 curl -s -o /dev/null -X PUT -H 'Content-Type: text/html' --data-binary '<script>1</script>' "$BASE/api/b/local/raw/$B/docs/evil.html"
 check "html preview is sandboxed" "1" "$(curl -s -D- -o /dev/null "$BASE/api/b/local/raw/$B/docs/evil.html" | grep -ci '^content-security-policy: sandbox')"
-check "plain text preview is not sandboxed" "0" "$(curl -s -D- -o /dev/null "$BASE/api/b/local/raw/$B/docs/hello.txt" | grep -ci '^content-security-policy')"
+# every object is sandboxed except a well-formed PDF, which browsers only show
+# outside a sandbox; a type a browser reads as HTML but Go cannot parse is too
+curl -s -o /dev/null -X PUT -H 'Content-Type: text/html; x' --data-binary '<script>1</script>' "$BASE/api/b/local/raw/$B/docs/evil.pdf"
+check "odd html type is sandboxed" "1" "$(curl -s -D- -o /dev/null "$BASE/api/b/local/raw/$B/docs/evil.pdf" | grep -ci '^content-security-policy: sandbox')"
+curl -s -o /dev/null -X PUT -H 'Content-Type: application/pdf' --data-binary '%PDF-1.4' "$BASE/api/b/local/raw/$B/docs/real.pdf"
+check "pdf preview is not sandboxed" "0" "$(curl -s -D- -o /dev/null "$BASE/api/b/local/raw/$B/docs/real.pdf" | grep -ci '^content-security-policy')"
+check "plain text preview is sandboxed" "1" "$(curl -s -D- -o /dev/null "$BASE/api/b/local/raw/$B/docs/hello.txt" | grep -ci '^content-security-policy: sandbox')"
+check "foreign host is refused" "403" "$(code -H 'Host: evil.example' "$BASE/api/accounts")"
+curl -s -o /dev/null -X PUT --data-binary 'x' "$BASE/api/b/local/raw/$B/docs/a%2F%2Fb.txt"
+check "encoded key keeps its double slash" "1" "$(curl -s "$BASE/api/b/local/objects/$B?prefix=docs/a/&recursive=1&limit=10" | grep -c '"docs/a//b.txt"')"
 check "no type sniffing" "1" "$(curl -s -D- -o /dev/null "$BASE/api/b/local/raw/$B/docs/hello.txt" | grep -ci '^x-content-type-options: nosniff')"
 
 check "new folder" "204" "$(code -X PUT --data-binary '' "$BASE/api/b/local/raw/$B/sub/")"

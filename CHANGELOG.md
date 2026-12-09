@@ -6,6 +6,78 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Security
+
+- `scc web` without a token now only answers requests whose Host is an IP
+  address, `localhost` (or `*.localhost`) or the listen host. A web page could
+  otherwise point its own domain at 127.0.0.1 (DNS rebinding) and drive the
+  API: list, download and delete objects, or replace an account's keys.
+- Every object served from `/raw/` gets `Content-Security-Policy: sandbox`
+  unless it is a PDF with a well-formed type. The sandbox used to apply only to
+  five listed types, so an object stored as `text/html; x` or `*/*+xml` ran
+  script on the scc origin when previewed. A type that does not parse is sent
+  as `application/octet-stream`.
+- `-addr :8080` (all interfaces) no longer counts as local, so starting
+  without a token prints the exposure warning.
+- The token is compared in constant time and a `?token=` is redacted in the
+  request log.
+
+### Fixed
+
+- Web: uploads, batch deletes, renames and new folders keep the account,
+  bucket and folder they started in. Navigating while one ran sent the rest
+  of its requests to the new location, deleting same-named keys from another
+  bucket or uploading into another folder without the overwrite check. Row
+  buttons of a listing still on screen while the next one loads act on the
+  rows' own location.
+- Web: keys are sent as one encoded path component. Keys with an empty, `.` or
+  `..` segment (`a//b.txt`, `/x/`) were cleaned by the server and redirected
+  to another key, so deleting `a//b.txt` deleted `a/b.txt`. Such folders also
+  keep their place in the URL hash now.
+- Web: a recursive `DELETE …?recursive=1` on `docs` removes the directory
+  `docs/`, never `docs-old/` or `docs.txt`; and a folder delete in which the
+  service refused some objects reports an error instead of success.
+- Web: the overwrite check works for credentials without ListBucket (S3 then
+  answers HEAD on a missing key with 403) and asks before going ahead when
+  the check itself fails, instead of overwriting silently.
+- Web: after jumping to a partial prefix with Enter, uploads and new folders
+  go into its folder instead of being glued to the prefix (`photosa.jpg`).
+- Web: `/api/accounts` resolves `env:` references, so a default bucket of
+  `env:B` no longer opens a bucket literally named `env:B`.
+- `mb` works outside us-east-1 on AWS: when the service asks for a location
+  constraint, the request is repeated with the account's region.
+- `ls -n N` above 1000 printed at most 1000 entries (S3's page size) while
+  saying it showed N; it now pages until it has N, and the footer counts the
+  entries printed.
+- `hint:` lines come from the error's type and the service's error code only.
+  A path holding "timeout" or "certificate" used to get a network or TLS hint.
+- Server-side copies escape every reserved character in the source key, so a
+  `+` cannot be read as a space by the service.
+
+### Changed
+
+- `put` and `cp` with a destination such as `minio:/docs`, where `docs/` is an
+  existing directory, put the file inside it (`docs/a.txt`), as `cp` does
+  locally. An object named `docs` still wins, and a new name is used as given.
+  Copying an object onto itself is a usage error.
+- `ls` shows modification times in local time instead of unlabelled UTC, and
+  directory names line up with file names. A negative `-n` is a usage error.
+- `cat` on a missing key or a directory says so like `ls` and `get` do.
+- Errors from S3 are shortened to `Operation: Code: message (HTTP status,
+  request ID …)`, and new hints cover invalid or taken bucket names, missing
+  keys and objects too large for a single upload or copy.
+- `rm` prints its summary once, on stderr; stdout stays empty.
+- A transfer that fails before moving anything no longer prints a summary of
+  zeros above the error.
+- Saving the configuration keeps the comments of a hand-edited file, writes a
+  temporary file and renames it over the old one, and follows a symlinked
+  config to its target.
+- `account add -default-bucket` and the web form reject a path such as
+  `minio://data` where a bucket name belongs.
+- Web: the progress card says when an upload has reached scc and is being
+  written to S3; the token cookie lasts 30 days and is `SameSite=Lax`; a 401
+  says how to pass the token.
+
 ## [0.15.0] - 2026-12-09
 
 ### Changed

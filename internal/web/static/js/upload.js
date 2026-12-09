@@ -2,25 +2,39 @@
 
 import { $ } from "./dom.js";
 import { state } from "./state.js";
-import { base } from "./format.js";
-import { rawUrl } from "./api.js";
+import { base, dirOf } from "./format.js";
+import { here, rawUrl } from "./api.js";
 import { hideBar, showBar, flash } from "./toast.js";
 import { askConfirm } from "./dialogs.js";
 import { load } from "./browse.js";
 import { existingKeys } from "./ops.js";
 
-const uploadKey = (f) => state.prefix + f.name;
+// Files go into the folder on screen. After Enter jumped to a partial prefix
+// ("photos/2024-0") that is the folder the prefix sits in, not "photos/2024-0"
+// glued to the file name.
+const uploadDir = (prefix) => dirOf(prefix);
 
 // note is appended to the final message; the drop handler uses it to say which
 // folders it left out, since the one toast slot would otherwise overwrite it.
 export async function uploadFiles(files, note = "") {
   if (!state.acct || !state.bucket || !files.length) return;
+  const loc = here();
+  const dir = uploadDir(loc.prefix);
+  const uploadKey = (f) => dir + f.name;
   const targets = files.map(uploadKey);
   const loaded = targets.filter((k) => state.objectKeys.has(k));
   const unknown = targets.filter((k) => !state.objectKeys.has(k));
   const probe = unknown.slice(0, 200);
   const unchecked = unknown.length - probe.length;
-  const remote = await existingKeys(probe);
+  let remote;
+  try {
+    remote = await existingKeys(probe, loc);
+  } catch (e) {
+    // Going ahead silently would overwrite whatever the check could not see.
+    const ask = `没能确认这些文件是否已存在（${e.message.split("\n")[0]}），继续上传可能覆盖同名文件。仍要上传？`;
+    if (!(await askConfirm(ask, "仍然上传"))) return;
+    remote = new Set();
+  }
   const dupes = [...new Set([...loaded, ...remote])].map((k) => base(k));
   if (dupes.length && !(await askConfirm(`${dupes.join("、")} 已存在，覆盖？`, "覆盖"))) return;
 
@@ -50,11 +64,17 @@ export async function uploadFiles(files, note = "") {
     const file = files[done];
     const xhr = new XMLHttpRequest();
     cur = xhr;
-    xhr.open("PUT", rawUrl(uploadKey(file)));
+    xhr.open("PUT", rawUrl(uploadKey(file), false, loc));
     xhr.upload.onprogress = (ev) => {
       if (cancelled || !ev.lengthComputable) return;
       const pct = ((done + ev.loaded / ev.total) / total) * 100;
       showBar(`上传 ${file.name} (${done + 1}/${total})`, pct, stop);
+    };
+    // The bar measures the bytes reaching scc. scc then stores the file and
+    // sends it to S3 in one request, which for a large file takes a while.
+    xhr.upload.onload = () => {
+      if (cancelled) return;
+      showBar(`${file.name} 已传到 scc，正在写入 S3… (${done + 1}/${total})`, ((done + 1) / total) * 100, stop);
     };
     xhr.onload = () => {
       if (cancelled) return;
@@ -81,7 +101,7 @@ export function initUpload() {
     if (!state.bucket || !dragFiles(ev)) return;
     ev.preventDefault();
     dragDepth++;
-    $("#dzprefix").textContent = state.prefix || `${state.acct}/${state.bucket}`;
+    $("#dzprefix").textContent = uploadDir(state.prefix) || `${state.acct}/${state.bucket}`;
     dropzone.hidden = false;
   });
   document.addEventListener("dragover", (ev) => {

@@ -45,7 +45,7 @@ func helpCmd(args []string) error {
 		examples = "scc get minio:/abc.txt\nscc get -r minio:/docs ./out\nscc get -r minio://data/ ./backup\nscc get -p -r --skip-existing minio:/reports/202 ./out"
 	case "put":
 		usage = "scc put [-r] [--skip-existing] <local-source> <S3-destination>"
-		description = "Upload local files or directory contents to S3.\nA destination ending in / keeps the source filename. Directories require -r."
+		description = "Upload local files or directory contents to S3.\nA destination ending in /, or naming an existing directory, keeps the source\nfilename. Directories require -r."
 		options = "  -r                  upload directory contents recursively\n  --skip-existing     keep existing S3 objects\n"
 		examples = "scc put ./abc.txt minio:/docs/\nscc put ./abc.txt minio:/renamed.txt\nscc put -r --skip-existing ./assets minio:/assets/"
 	case "cp":

@@ -43,7 +43,7 @@ func cpCmd(args []string) error {
 	}
 }
 
-func cpS3ToLocal(src, dst string, recursive, prefixMode, skipExisting bool) error {
+func cpS3ToLocal(src, dst string, recursive, prefixMode, skipExisting bool) (err error) {
 	c, t, err := withTarget(src)
 	if err != nil {
 		return err
@@ -54,7 +54,7 @@ func cpS3ToLocal(src, dst string, recursive, prefixMode, skipExisting bool) erro
 	ctx := ctx()
 	// HEAD shares the permission used by GET, so copying a file needs no listing access.
 	selected, err := resolveSource(t.key, prefixMode, func() (s3x.Object, error) {
-		return copyObject(ctx, c, t.bucket, t.key)
+		return c.Lookup(ctx, t.bucket, t.key)
 	})
 	if err != nil {
 		return err
@@ -66,7 +66,7 @@ func cpS3ToLocal(src, dst string, recursive, prefixMode, skipExisting bool) erro
 			target = filepath.Join(dst, path.Base(t.key))
 		}
 		progress := newTransfer("downloaded", 1)
-		defer progress.finish()
+		defer func() { progress.finish(err) }()
 		return download(ctx, c, t.bucket, *selected.object, target, skipExisting, progress)
 	}
 	if !prefixMode && !recursive {
@@ -89,7 +89,7 @@ func cpS3ToLocal(src, dst string, recursive, prefixMode, skipExisting bool) erro
 		return err
 	}
 	progress := newTransfer("downloaded", len(targets))
-	defer progress.finish()
+	defer func() { progress.finish(err) }()
 	if len(targets) == 0 {
 		noFilesSelected(src, l, prefixMode)
 	}
@@ -184,7 +184,7 @@ func download(ctx context.Context, c *s3x.Client, bucket string, object s3x.Obje
 	return nil
 }
 
-func cpLocalToS3(src, dst string, recursive, skipExisting bool) error {
+func cpLocalToS3(src, dst string, recursive, skipExisting bool) (err error) {
 	c, t, err := withTarget(dst)
 	if err != nil {
 		return err
@@ -202,12 +202,14 @@ func cpLocalToS3(src, dst string, recursive, skipExisting bool) error {
 		if !fi.Mode().IsRegular() {
 			return fmt.Errorf("source %q is not a regular file", src)
 		}
-		key := t.key
-		if key == "" || strings.HasSuffix(key, "/") {
-			key = joinKey(key, filepath.Base(src))
+		// err is the named result the deferred summary reads; do not shadow it.
+		var key string
+		key, err = destinationKey(ctx, c, t.bucket, t.key, filepath.Base(src))
+		if err != nil {
+			return err
 		}
 		progress := newTransfer("uploaded", 1)
-		defer progress.finish()
+		defer func() { progress.finish(err) }()
 		return upload(ctx, c, t.bucket, key, src, skipExisting, progress)
 	}
 	if !recursive {
@@ -248,7 +250,7 @@ func cpLocalToS3(src, dst string, recursive, skipExisting bool) error {
 		return err
 	}
 	progress := newTransfer("uploaded", len(jobs))
-	defer progress.finish()
+	defer func() { progress.finish(err) }()
 	for _, job := range jobs {
 		if err := upload(ctx, c, t.bucket, job.key, job.path, skipExisting, progress); err != nil {
 			return err
@@ -259,7 +261,7 @@ func cpLocalToS3(src, dst string, recursive, skipExisting bool) error {
 
 func upload(ctx context.Context, c *s3x.Client, bucket, key, src string, skipExisting bool, progress *transfer) error {
 	if skipExisting {
-		exists, err := remoteFileExists(ctx, c, bucket, key)
+		exists, err := c.Exists(ctx, bucket, key)
 		if err != nil {
 			return err
 		}
@@ -290,7 +292,7 @@ func upload(ctx context.Context, c *s3x.Client, bucket, key, src string, skipExi
 	return nil
 }
 
-func cpS3ToS3(src, dst string, recursive, prefixMode, skipExisting bool) error {
+func cpS3ToS3(src, dst string, recursive, prefixMode, skipExisting bool) (err error) {
 	sc, st, err := withTarget(src)
 	if err != nil {
 		return err
@@ -307,19 +309,23 @@ func cpS3ToS3(src, dst string, recursive, prefixMode, skipExisting bool) error {
 	}
 	ctx := ctx()
 	selected, err := resolveSource(st.key, prefixMode, func() (s3x.Object, error) {
-		return copyObject(ctx, sc, st.bucket, st.key)
+		return sc.Lookup(ctx, st.bucket, st.key)
 	})
 	if err != nil {
 		return err
 	}
 
 	if selected.object != nil {
-		key := dt.key
-		if key == "" || strings.HasSuffix(key, "/") {
-			key = joinKey(key, path.Base(st.key))
+		var key string
+		key, err = destinationKey(ctx, dc, dt.bucket, dt.key, path.Base(st.key))
+		if err != nil {
+			return err
+		}
+		if dt.bucket == st.bucket && key == st.key {
+			return usagef("source and destination are the same object: %s://%s/%s", st.acct, st.bucket, key)
 		}
 		progress := newTransfer("copied", 1)
-		defer progress.finish()
+		defer func() { progress.finish(err) }()
 		return copyRemote(ctx, dc, st, dt, *selected.object, key, skipExisting, progress)
 	}
 	if !prefixMode && !recursive {
@@ -344,7 +350,7 @@ func cpS3ToS3(src, dst string, recursive, prefixMode, skipExisting bool) error {
 		}
 	}
 	progress := newTransfer("copied", total)
-	defer progress.finish()
+	defer func() { progress.finish(err) }()
 	if total == 0 {
 		noFilesSelected(src, l, prefixMode)
 	}
@@ -361,20 +367,34 @@ func cpS3ToS3(src, dst string, recursive, prefixMode, skipExisting bool) error {
 	return nil
 }
 
-func remoteFileExists(ctx context.Context, c *s3x.Client, bucket, key string) (bool, error) {
-	object, err := copyObject(ctx, c, bucket, key)
-	if s3x.IsNotFound(err) {
-		return false, nil
+// destinationKey is where a single file goes. A destination ending in "/" (or
+// the bucket root) keeps the file's name. One without the slash that names an
+// existing directory gets the file inside it, as cp does locally; otherwise
+// "put a.txt acct:/docs" would add an object "docs" that hides the directory
+// from "ls acct:/docs". An object of that name still wins, as it does for ls,
+// get and rm, and so does a destination that names nothing yet.
+func destinationKey(ctx context.Context, c *s3x.Client, bucket, key, name string) (string, error) {
+	if key == "" || strings.HasSuffix(key, "/") {
+		return joinKey(key, name), nil
 	}
-	if err != nil {
-		return false, err
+	dir, err := c.IsDir(ctx, bucket, key)
+	if s3x.IsForbidden(err) {
+		// A key that may be written but not listed is used as given.
+		return key, nil
 	}
-	return object.Key == key, nil
+	if err != nil || !dir {
+		return key, err
+	}
+	exists, err := c.Exists(ctx, bucket, key)
+	if err != nil || exists {
+		return key, err
+	}
+	return joinKey(key, name), nil
 }
 
 func copyRemote(ctx context.Context, dc *s3x.Client, src, dst target, object s3x.Object, key string, skipExisting bool, progress *transfer) error {
 	if skipExisting {
-		exists, err := remoteFileExists(ctx, dc, dst.bucket, key)
+		exists, err := dc.Exists(ctx, dst.bucket, key)
 		if err != nil {
 			return err
 		}

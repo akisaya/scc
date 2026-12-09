@@ -5,7 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net/url"
+	"net/http"
 	"os"
 	"sort"
 	"strings"
@@ -14,6 +14,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
+	"github.com/aws/smithy-go"
 )
 
 // Object is one listed key. The JSON names are part of the Web API, so they
@@ -47,32 +48,41 @@ func (c *Client) Buckets(ctx context.Context) ([]string, error) {
 	return names, nil
 }
 
-// List returns one level (or everything when recursive). maxKeys > 0 caps the
-// result to a single page, which the UI uses so a huge folder cannot hang the page.
+// List returns one level (or everything when recursive). maxKeys > 0 stops after
+// that many entries (objects plus directories) and marks the result Truncated
+// when more exist. S3 returns at most 1000 keys per request whatever MaxKeys
+// asks for, so a larger limit takes several pages.
 func (c *Client) List(ctx context.Context, bucket, prefix string, recursive bool, maxKeys int32) (*Listing, error) {
-	in := &s3.ListObjectsV2Input{Bucket: aws.String(bucket), Prefix: aws.String(prefix)}
-	if !recursive {
-		in.Delimiter = aws.String("/")
-	}
 	res := &Listing{}
-	if maxKeys > 0 {
-		return c.ListPage(ctx, bucket, prefix, recursive, maxKeys, "")
-	}
-	p := s3.NewListObjectsV2Paginator(c.Client, in)
-	for p.HasMorePages() {
-		page, err := p.NextPage(ctx)
+	cursor := ""
+	for {
+		var pageMax int32
+		if maxKeys > 0 {
+			pageMax = maxKeys - res.entries()
+		}
+		page, err := c.listObjects(ctx, bucket, prefix, recursive, pageMax, cursor)
 		if err != nil {
 			return nil, err
 		}
 		res.add(page, prefix)
+		next := aws.ToString(page.NextContinuationToken)
+		// A token that does not move would ask for the same page forever.
+		if !aws.ToBool(page.IsTruncated) || next == "" || next == cursor {
+			break
+		}
+		cursor = next
+		if maxKeys > 0 && res.entries() >= maxKeys {
+			res.Truncated, res.Cursor = true, cursor
+			break
+		}
 	}
 	sort.Strings(res.Prefixes)
 	return res, nil
 }
 
-// ListPage returns a single page plus the token needed to fetch the next one.
-// An empty cursor starts at the beginning; an empty result cursor means the end.
-func (c *Client) ListPage(ctx context.Context, bucket, prefix string, recursive bool, maxKeys int32, cursor string) (*Listing, error) {
+func (l *Listing) entries() int32 { return int32(len(l.Objects) + len(l.Prefixes)) }
+
+func (c *Client) listObjects(ctx context.Context, bucket, prefix string, recursive bool, maxKeys int32, cursor string) (*s3.ListObjectsV2Output, error) {
 	in := &s3.ListObjectsV2Input{Bucket: aws.String(bucket), Prefix: aws.String(prefix)}
 	if !recursive {
 		in.Delimiter = aws.String("/")
@@ -83,7 +93,13 @@ func (c *Client) ListPage(ctx context.Context, bucket, prefix string, recursive 
 	if cursor != "" {
 		in.ContinuationToken = aws.String(cursor)
 	}
-	page, err := c.ListObjectsV2(ctx, in)
+	return c.ListObjectsV2(ctx, in)
+}
+
+// ListPage returns a single page plus the token needed to fetch the next one.
+// An empty cursor starts at the beginning; an empty result cursor means the end.
+func (c *Client) ListPage(ctx context.Context, bucket, prefix string, recursive bool, maxKeys int32, cursor string) (*Listing, error) {
+	page, err := c.listObjects(ctx, bucket, prefix, recursive, maxKeys, cursor)
 	if err != nil {
 		return nil, err
 	}
@@ -126,6 +142,64 @@ func (c *Client) GetRange(ctx context.Context, bucket, key, rng string) (*s3.Get
 		in.Range = aws.String(rng)
 	}
 	return c.GetObject(ctx, in)
+}
+
+// ListedObject probes a key without requiring permission to read its contents.
+// S3 lists keys in order, so an exact key is the first prefix match. The zero
+// Object (an empty Key) means the key does not exist.
+func (c *Client) ListedObject(ctx context.Context, bucket, key string) (Object, error) {
+	probe, err := c.ListPage(ctx, bucket, key, false, 1, "")
+	if err != nil {
+		return Object{}, err
+	}
+	if len(probe.Objects) > 0 && probe.Objects[0].Key == key {
+		return probe.Objects[0], nil
+	}
+	return Object{}, nil
+}
+
+// Lookup reads an object's metadata with HEAD, which shares the permission GET
+// needs. A policy can allow listing while denying HEAD, and S3 answers a HEAD
+// for a missing key with 403 instead of 404 when the caller may not list the
+// bucket; both cases are settled by listing instead. A missing key is either a
+// not-found error or the zero Object.
+func (c *Client) Lookup(ctx context.Context, bucket, key string) (Object, error) {
+	object, err := c.Stat(ctx, bucket, key)
+	if IsForbidden(err) {
+		return c.ListedObject(ctx, bucket, key)
+	}
+	return object, err
+}
+
+// IsForbidden reports whether the service answered with HTTP 403.
+func IsForbidden(err error) bool {
+	var responseErr interface{ HTTPStatusCode() int }
+	return errors.As(err, &responseErr) && responseErr.HTTPStatusCode() == http.StatusForbidden
+}
+
+// Exists reports whether key is an object in bucket.
+func (c *Client) Exists(ctx context.Context, bucket, key string) (bool, error) {
+	object, err := c.Lookup(ctx, bucket, key)
+	if IsNotFound(err) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	return object.Key == key, nil
+}
+
+// IsDir reports whether key names a directory: some object lives under key/.
+func (c *Client) IsDir(ctx context.Context, bucket, key string) (bool, error) {
+	prefix := key
+	if prefix != "" && !strings.HasSuffix(prefix, "/") {
+		prefix += "/"
+	}
+	probe, err := c.ListPage(ctx, bucket, prefix, true, 1, "")
+	if err != nil {
+		return false, err
+	}
+	return probe.HasMatches, nil
 }
 
 // Stat reads an object's metadata without its body. The web UI uses it to warn
@@ -249,26 +323,18 @@ func (c *Client) DeletePrefix(ctx context.Context, bucket, prefix string) (int, 
 	if err != nil {
 		return 0, err
 	}
-	n := 0
-	for start := 0; start < len(listed.Objects); start += 1000 {
-		end := min(start+1000, len(listed.Objects))
-		batch := make([]types.ObjectIdentifier, 0, end-start)
-		for _, o := range listed.Objects[start:end] {
-			batch = append(batch, types.ObjectIdentifier{Key: aws.String(o.Key)})
-		}
-		if _, err := c.DeleteObjects(ctx, &s3.DeleteObjectsInput{
-			Bucket: aws.String(bucket),
-			Delete: &types.Delete{Objects: batch, Quiet: aws.Bool(true)},
-		}); err != nil {
-			return n, err
-		}
-		n += len(batch)
+	keys := make([]string, 0, len(listed.Objects)+1)
+	for _, o := range listed.Objects {
+		keys = append(keys, o.Key)
 	}
-	// List hides the "dir/" placeholder object, so remove it separately.
-	if err := c.Delete(ctx, bucket, prefix); err != nil {
-		return n, err
+	// List hides the "dir/" placeholder object; it goes as well.
+	if listed.FolderMarker != nil {
+		keys = append(keys, listed.FolderMarker.Key)
 	}
-	return n, nil
+	// DeleteKeys reports the objects the service refused, which a quiet
+	// DeleteObjects only lists in its response body under a 200 status.
+	res, err := c.DeleteKeys(ctx, bucket, keys)
+	return len(res.Deleted), err
 }
 
 func (c *Client) Copy(ctx context.Context, bucket, key string, src Ref) error {
@@ -280,8 +346,21 @@ func (c *Client) Copy(ctx context.Context, bucket, key string, src Ref) error {
 	return err
 }
 
+// MkBucket creates a bucket. AWS outside us-east-1 requires the region as the
+// location constraint, while other S3 services ignore the field or reject a
+// value they do not know (R2's "auto" region, a Ceph zonegroup with another
+// name). So the constraint is only sent once the service has asked for it.
 func (c *Client) MkBucket(ctx context.Context, bucket string) error {
 	_, err := c.CreateBucket(ctx, &s3.CreateBucketInput{Bucket: aws.String(bucket)})
+	var apiErr smithy.APIError
+	if errors.As(err, &apiErr) && apiErr.ErrorCode() == "IllegalLocationConstraintException" {
+		_, err = c.CreateBucket(ctx, &s3.CreateBucketInput{
+			Bucket: aws.String(bucket),
+			CreateBucketConfiguration: &types.CreateBucketConfiguration{
+				LocationConstraint: types.BucketLocationConstraint(c.Options().Region),
+			},
+		})
+	}
 	return err
 }
 
@@ -290,10 +369,22 @@ func (c *Client) RemoveBucket(ctx context.Context, bucket string) error {
 	return err
 }
 
+// escapeCopySource percent-encodes everything in the key except unreserved
+// characters and '/'. url.PathEscape leaves '+', '&', '=' and others as they
+// are, and a service that decodes the header like a query string turns a raw
+// '+' into a space, so "a+b.txt" would be copied from "a b.txt".
 func escapeCopySource(bucket, key string) string {
-	segs := strings.Split(key, "/")
-	for i, s := range segs {
-		segs[i] = url.PathEscape(s)
+	var b strings.Builder
+	b.WriteString(bucket)
+	b.WriteByte('/')
+	for i := 0; i < len(key); i++ {
+		c := key[i]
+		if c == '/' || c == '-' || c == '_' || c == '.' || c == '~' ||
+			(c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') {
+			b.WriteByte(c)
+		} else {
+			fmt.Fprintf(&b, "%%%02X", c)
+		}
 	}
-	return fmt.Sprintf("%s/%s", bucket, strings.Join(segs, "/"))
+	return b.String()
 }

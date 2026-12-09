@@ -42,6 +42,7 @@ type s3Mock struct {
 	onDeleteHold    func() // called when that request arrives
 	endpoint        string
 	buckets         []string // names returned by ListBuckets
+	pageCap         int      // most entries one listing page returns, like S3's 1000
 }
 
 func newS3Mock(t *testing.T, keys []string, denied bool) *s3Mock {
@@ -154,10 +155,23 @@ func newS3Mock(t *testing.T, keys []string, denied bool) *s3Mock {
 				names = append(names, key)
 			}
 			sort.Strings(names)
-			if max, _ := strconv.Atoi(q.Get("max-keys")); max > 0 && len(names) > max {
+			// The token is the last name of the previous page.
+			if token := q.Get("continuation-token"); token != "" {
+				i := sort.SearchStrings(names, token)
+				if i < len(names) && names[i] == token {
+					i++
+				}
+				names = names[i:]
+			}
+			max, _ := strconv.Atoi(q.Get("max-keys"))
+			// pageCap models S3's own limit (1000 keys), which wins over max-keys.
+			if m.pageCap > 0 && (max <= 0 || max > m.pageCap) {
+				max = m.pageCap
+			}
+			if max > 0 && len(names) > max {
 				page.IsTruncated = true
-				page.NextContinuationToken = "next"
 				names = names[:max]
+				page.NextContinuationToken = names[len(names)-1]
 			}
 			for _, key := range names {
 				if entries[key] {

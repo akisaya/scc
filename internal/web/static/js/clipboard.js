@@ -40,8 +40,8 @@ async function copyText(text) {
 
 // copyUri copies the account-qualified path, acct://bucket/key, because that is
 // the form every scc command accepts; a directory keeps its trailing slash.
-export async function copyUri(key) {
-  const uri = s3Uri(state.acct, state.bucket, key);
+export async function copyUri(key, loc = state) {
+  const uri = s3Uri(loc.acct, loc.bucket, key);
   if (await copyText(uri)) {
     flash(`已复制 ${uri}`);
     return;

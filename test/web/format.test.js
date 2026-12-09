@@ -7,6 +7,10 @@ test("base and dirOf split a key at its last slash", () => {
   assert.equal(base("c.txt"), "c.txt");
   assert.equal(dirOf("a/b/c.txt"), "a/b/");
   assert.equal(dirOf("c.txt"), "");
+  // the folder a partial prefix from the search box sits in
+  assert.equal(dirOf("photos"), "");
+  assert.equal(dirOf("photos/2024-0"), "photos/");
+  assert.equal(dirOf("photos/"), "photos/");
 });
 
 test("ext reads the base name only", () => {

@@ -3,7 +3,7 @@
 import { $, el, ICON, icon } from "./dom.js";
 import { state } from "./state.js";
 import { base, fmtSize, fmtTime, fmtFull } from "./format.js";
-import { rawUrl } from "./api.js";
+import { here, rawUrl } from "./api.js";
 import { displayName, matches, sortDirs, sortObjs } from "./listing.js";
 import { paintActive } from "./sidebar.js";
 import { locLink, loadMore } from "./browse.js";
@@ -105,6 +105,10 @@ export function render() {
 
   const dirs = sortDirs().filter((p) => matches(displayName(p)));
   const objs = sortObjs().filter((o) => matches(displayName(o.key)));
+  // The rows stay on screen while the next folder loads, and the keyboard can
+  // still reach them. Their buttons act where the rows were listed, not on
+  // whatever location is current by the time they are pressed.
+  const loc = here();
   state.objectKeys = new Set(state.objects.map((o) => o.key));
   state.objectByKey = new Map(state.objects.map((o) => [o.key, o]));
 
@@ -133,8 +137,8 @@ export function render() {
     th.append(link);
     const act = el("td", "act");
     act.append(
-      actionBtn(ICON.copy, "复制路径", () => copyUri(p)),
-      actionBtn(ICON.trash, "删除目录及其内容", () => del(p, true), true)
+      actionBtn(ICON.copy, "复制路径", () => copyUri(p, loc)),
+      actionBtn(ICON.trash, "删除目录及其内容", () => del(p, true, loc), true)
     );
     tr.append(th, el("td", "num", "-"), el("td", "date", "-"), act);
     rows.append(tr);
@@ -160,10 +164,10 @@ export function render() {
     date.title = fmtFull(o.last_modified);
     const act = el("td", "act");
     act.append(
-      actionBtn(ICON.download, "下载", () => { location.href = rawUrl(o.key, true); }),
-      actionBtn(ICON.copy, "复制路径", () => copyUri(o.key)),
-      actionBtn(ICON.rename, "重命名", () => rename(o.key)),
-      actionBtn(ICON.trash, "删除", () => del(o.key, false), true)
+      actionBtn(ICON.download, "下载", () => { location.href = rawUrl(o.key, true, loc); }),
+      actionBtn(ICON.copy, "复制路径", () => copyUri(o.key, loc)),
+      actionBtn(ICON.rename, "重命名", () => rename(o.key, loc)),
+      actionBtn(ICON.trash, "删除", () => del(o.key, false, loc), true)
     );
     tr.append(th, el("td", "num", fmtSize(o.size)), date, act);
     rows.append(tr);

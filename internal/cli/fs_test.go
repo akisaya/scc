@@ -4,6 +4,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/akisaya/scc/internal/config"
 )
@@ -47,7 +48,9 @@ func TestLSFilesAndDirectories(t *testing.T) {
 		{name: "recursive partial prefix", args: []string{"local:/reports/cac", "-p", "-r"}, want: "reports/cache-old/b.txt\nreports/cache/a.txt"},
 		{name: "prefix missing", args: []string{"local:/missing", "-p"}, message: "no objects match prefix"},
 		{name: "bucket root", args: []string{"local:"}, want: "DIR abc.txt/\nDIR docs/\nDIR reports/\nREADME\nabc.txt\nabc.txt.bak"},
-		{name: "capped directory", args: []string{"local:/docs", "-n", "2"}, want: "abc.txt", warning: true},
+		// The "docs/" placeholder takes a slot on the first page; -n still counts
+		// only entries it prints, so a second page fills the listing.
+		{name: "capped directory", args: []string{"local:/docs", "-n", "2"}, want: "abc.txt\nabc.txt.bak", warning: true},
 		{name: "capped prefix", args: []string{"local:/abc.txt", "-p", "-n", "2"}, want: "abc.txt\nabc.txt.bak", warning: true},
 		{name: "unlimited directory", args: []string{"local:/docs", "-n", "0"}, want: "DIR sub/\nabc.txt\nabc.txt.bak"},
 		{name: "listing error", args: []string{"local:/abc.txt"}, denied: true},
@@ -75,7 +78,8 @@ func TestLSFilesAndDirectories(t *testing.T) {
 				if rest, ok := strings.CutPrefix(line, "DIR"); ok {
 					got = append(got, "DIR "+strings.TrimSpace(rest))
 				} else {
-					metadata := "7B 2026-01-01 00:00 "
+					// The mock stamps objects 2026-01-01 00:00 UTC; ls prints local time.
+					metadata := "7B " + time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC).Local().Format("2006-01-02 15:04") + " "
 					line = strings.Join(strings.Fields(line), " ")
 					if !strings.HasPrefix(line, metadata) {
 						t.Errorf("unexpected object metadata: %q", line)

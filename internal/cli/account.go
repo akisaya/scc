@@ -113,6 +113,9 @@ func accountAdd(args []string) error {
 	if account.AccessKey == "" || account.SecretKey == "" {
 		return usagef("-access-key and -secret-key are required (env:VAR is allowed)")
 	}
+	if b := account.DefaultBucket; given["default-bucket"] && b != "" && !strings.HasPrefix(b, "env:") && !bucketName(b) {
+		return usagef("-default-bucket takes a bucket name, got %q", b)
+	}
 	if err := validEndpoint(account.Endpoint); err != nil {
 		return err
 	}
@@ -175,9 +178,7 @@ func useArgs(args []string, clearDefault bool) (name, bucket string, err error) 
 		if !ok {
 			return "", "", usagef("expected <account> <bucket>, got %q %q", args[0], args[1])
 		}
-		// A bucket name never holds ':' or '/'; either one means a path was
-		// given where the bare name belongs.
-		if args[1] == "" || strings.ContainsAny(args[1], ":/") {
+		if args[1] == "" || !bucketName(args[1]) {
 			return "", "", usagef("expected a bucket name, got %q", args[1])
 		}
 		return name, args[1], nil
@@ -196,6 +197,12 @@ func useArgs(args []string, clearDefault bool) (name, bucket string, err error) 
 	}
 	return "", "", usagef("%s", accountUseUsage)
 }
+
+// bucketName reports whether s can be a bucket name. Only ':' and '/' are
+// checked: a bucket name never holds either, and one of them means a path
+// ("minio://data") was given where the name belongs. The service judges the
+// rest of the naming rules.
+func bucketName(s string) bool { return !strings.ContainsAny(s, ":/") }
 
 // validEndpoint rejects endpoints the SDK cannot use before they are stored,
 // so a typo does not surface later as an obscure request error.

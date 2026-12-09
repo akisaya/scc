@@ -27,6 +27,7 @@ type Config struct {
 	Accounts []Account `yaml:"accounts"`
 
 	path string
+	doc  *yaml.Node // the file as it was read, so saving keeps its comments
 }
 
 // Path is $SCC_CONFIG, else $XDG_CONFIG_HOME/scc/config.yaml, else ~/.config/scc/config.yaml.
@@ -58,19 +59,115 @@ func Load() (*Config, error) {
 	if err := yaml.Unmarshal(b, c); err != nil {
 		return nil, fmt.Errorf("parse %s: %w", p, err)
 	}
+	var doc yaml.Node
+	if yaml.Unmarshal(b, &doc) == nil && doc.Kind == yaml.DocumentNode {
+		c.doc = &doc
+	}
 	c.path = p
 	return c, nil
 }
 
+// Save writes the configuration back. The new content goes to a temporary file
+// that then replaces the old one, so a crash or a full disk never leaves a
+// truncated file, and "scc web", which reads the file on every request, never
+// sees a half-written one. A symlinked file (a dotfiles checkout) is written
+// where the link points. Comments in a hand-edited file stay with the keys and
+// accounts they were written next to.
 func (c *Config) Save() error {
-	if err := os.MkdirAll(filepath.Dir(c.path), 0o700); err != nil {
+	target := c.path
+	if resolved, err := filepath.EvalSymlinks(target); err == nil {
+		target = resolved
+	}
+	dir := filepath.Dir(target)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-	b, err := yaml.Marshal(c)
+	b, err := c.marshal()
 	if err != nil {
 		return err
 	}
-	return os.WriteFile(c.path, b, 0o600)
+	tmp, err := os.CreateTemp(dir, ".scc-config-*.tmp") // created 0600
+	if err != nil {
+		return err
+	}
+	defer os.Remove(tmp.Name()) // a no-op once renamed
+	if _, err := tmp.Write(b); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Sync(); err != nil {
+		tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), target)
+}
+
+func (c *Config) marshal() ([]byte, error) {
+	var fresh yaml.Node
+	if err := fresh.Encode(c); err != nil {
+		return nil, err
+	}
+	doc := &yaml.Node{Kind: yaml.DocumentNode, Content: []*yaml.Node{&fresh}}
+	if c.doc != nil && len(c.doc.Content) == 1 {
+		doc.HeadComment, doc.LineComment, doc.FootComment = c.doc.HeadComment, c.doc.LineComment, c.doc.FootComment
+		keepComments(c.doc.Content[0], &fresh)
+	}
+	return yaml.Marshal(doc)
+}
+
+// keepComments copies the comments of the file as read onto the same keys in
+// the new content. Accounts are matched by name, so removing one account
+// keeps the comments of the others in place.
+func keepComments(old, fresh *yaml.Node) {
+	if old == nil || old.Kind != fresh.Kind {
+		return
+	}
+	fresh.HeadComment, fresh.LineComment, fresh.FootComment = old.HeadComment, old.LineComment, old.FootComment
+	switch fresh.Kind {
+	case yaml.MappingNode:
+		for i := 0; i+1 < len(fresh.Content); i += 2 {
+			if j := mapKey(old, fresh.Content[i].Value); j >= 0 {
+				keepComments(old.Content[j], fresh.Content[i])
+				keepComments(old.Content[j+1], fresh.Content[i+1])
+			}
+		}
+	case yaml.SequenceNode:
+		for i, item := range fresh.Content {
+			if name := mapValue(item, "name"); name != "" {
+				for _, o := range old.Content {
+					if mapValue(o, "name") == name {
+						keepComments(o, item)
+						break
+					}
+				}
+			} else if i < len(old.Content) {
+				keepComments(old.Content[i], item)
+			}
+		}
+	}
+}
+
+// mapKey returns the index of key's node in a mapping, or -1.
+func mapKey(m *yaml.Node, key string) int {
+	if m.Kind != yaml.MappingNode {
+		return -1
+	}
+	for i := 0; i+1 < len(m.Content); i += 2 {
+		if m.Content[i].Value == key {
+			return i
+		}
+	}
+	return -1
+}
+
+func mapValue(m *yaml.Node, key string) string {
+	if i := mapKey(m, key); i >= 0 {
+		return m.Content[i+1].Value
+	}
+	return ""
 }
 
 // ValidName checks that an account name is safe to use in CLI paths, URLs and

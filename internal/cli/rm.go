@@ -31,7 +31,7 @@ func rmCmd(args []string) error {
 		return usagef("rm needs a file, directory or non-empty prefix; refusing to delete a whole bucket")
 	}
 	selected, err := resolveSource(t.key, *prefixMode, func() (s3x.Object, error) {
-		return listedObject(ctx(), c, t.bucket, t.key)
+		return c.ListedObject(ctx(), t.bucket, t.key)
 	})
 	if err != nil {
 		return err
@@ -132,7 +132,6 @@ func rmCmd(args []string) error {
 	if logErr != nil {
 		return fmt.Errorf("deleted %d object(s), %s; %w", len(result.Deleted), humanSize(deletedSize), logErr)
 	}
-	fmt.Printf("deleted %d object(s)\n", len(result.Deleted))
 	return nil
 }
 

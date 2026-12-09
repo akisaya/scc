@@ -24,6 +24,12 @@ func lsCmd(args []string) error {
 	if fs.NArg() != 1 {
 		return usagef("usage: scc ls <account>:[/path] or <account>://bucket[/path] [-p] [-r] [-n N]")
 	}
+	// -1 is only the "not given" marker; a negative count typed by hand is a mistake.
+	limitGiven := false
+	fs.Visit(func(f *flag.Flag) { limitGiven = limitGiven || f.Name == "n" })
+	if limitGiven && *limit < 0 {
+		return usagef("-n takes a count of 0 or more (0 prints everything), got %d", *limit)
+	}
 	c, t, err := lsTarget(fs.Arg(0))
 	if err != nil {
 		return err
@@ -39,7 +45,7 @@ func lsCmd(args []string) error {
 	defer w.Flush()
 
 	src, err := resolveSource(t.key, *prefixMode, func() (s3x.Object, error) {
-		return listedObject(ctx(), c, t.bucket, t.key)
+		return c.ListedObject(ctx(), t.bucket, t.key)
 	})
 	if err != nil {
 		return err
@@ -60,15 +66,17 @@ func lsCmd(args []string) error {
 			fmt.Fprintf(os.Stderr, "empty directory: %s\n", fs.Arg(0))
 		}
 	}
+	// A directory has no date; the empty cell keeps its name under the file names.
 	for _, p := range l.Prefixes {
-		fmt.Fprintf(w, "DIR\t%s\n", nameIn(p, src.prefix, *recursive))
+		fmt.Fprintf(w, "DIR\t\t%s\n", nameIn(p, src.prefix, *recursive))
 	}
 	for _, o := range l.Objects {
-		fmt.Fprintf(w, "%s\t%s\t%s\n", humanSize(o.Size), o.LastModified.Format("2006-01-02 15:04"), nameIn(o.Key, src.prefix, *recursive))
+		// S3 reports UTC; the listing shows the local time, as the web UI does.
+		fmt.Fprintf(w, "%s\t%s\t%s\n", humanSize(o.Size), o.LastModified.Local().Format("2006-01-02 15:04"), nameIn(o.Key, src.prefix, *recursive))
 	}
 	if l.Truncated {
 		w.Flush()
-		fmt.Fprintf(os.Stderr, "... showing the first %d entries; use -n 0 for all, or -n <count>\n", max)
+		fmt.Fprintf(os.Stderr, "... showing the first %d entries; use -n 0 for all, or -n <count>\n", len(l.Prefixes)+len(l.Objects))
 	}
 	return nil
 }
@@ -127,6 +135,18 @@ func catCmd(args []string) error {
 		return usagef("cat needs a full object path")
 	}
 	out, err := c.Get(ctx(), t.bucket, t.key)
+	if s3x.IsNotFound(err) {
+		// Name the cause the way ls and get do, instead of a bare 404. The
+		// listing also tells a missing bucket (NoSuchBucket) from a missing key.
+		dir, dirErr := c.IsDir(ctx(), t.bucket, t.key)
+		switch {
+		case dirErr != nil && !s3x.IsForbidden(dirErr):
+			return dirErr
+		case dir:
+			return fmt.Errorf("%q is a directory; list it with scc ls %s", args[0], args[0])
+		}
+		return fmt.Errorf("path %q does not exist", args[0])
+	}
 	if err != nil {
 		return err
 	}
