@@ -1,0 +1,88 @@
+internal/cli/account.go
+  s_ff3a36318ba20b::t_8faa74f84e66be 196-200
+internal/cli/web.go
+  s_ff3a36318ba20b::t_4c5ac4d075bedf 25-29
+internal/cli/cli.go
+  s_ff3a36318ba20b::t_8faa74f84e66be 314-324
+internal/web/static/js/browse.js
+  s_ff3a36318ba20b::t_35fff31443a28c 114,134-137,150,157
+internal/web/static/js/state.js
+  s_ff3a36318ba20b::t_35fff31443a28c 14
+internal/cli/fs.go
+  s_ff3a36318ba20b::t_8faa74f84e66be 134-137
+internal/cli/rm.go
+  s_ff3a36318ba20b::t_8faa74f84e66be 30-33,55
+internal/s3x/ops.go
+  s_ff3a36318ba20b::t_07b819c2d19bcb 328
+  s_ff3a36318ba20b::t_6b844b6fe12a68 279-295
+docs/web.md
+  s_ff3a36318ba20b::t_40d277c952db28 31,41,58
+  s_ff3a36318ba20b::t_791a0c3dd85261 42
+internal/config/config_test.go
+  s_ff3a36318ba20b::t_6d5107c326d126 280-300
+test/web/api.test.js
+  s_ff3a36318ba20b::t_13fc270283a573 4,26-32
+CHANGELOG.md
+  s_ff3a36318ba20b::t_1c1a00925ca241 9-64
+test/web/errors.test.js
+  s_ff3a36318ba20b::t_13fc270283a573 11-16
+install.sh
+  s_ff3a36318ba20b::t_24e850be8cbc7a 341-345,347
+  s_ff3a36318ba20b::t_32c1e8e0e0a038 346
+internal/cli/transfer.go
+  s_ff3a36318ba20b::t_8faa74f84e66be 210-214
+internal/web/static/js/api.js
+  s_ff3a36318ba20b::t_355688a177021b 28-33
+internal/config/config.go
+  s_ff3a36318ba20b::t_e62de2fdffb7fc 284-300
+internal/web/static/js/ops.js
+  s_ff3a36318ba20b::t_355688a177021b 6,35,75,99
+internal/web/server_test.go
+  s_ff3a36318ba20b::t_6d5107c326d126 394-425
+  s_ff3a36318ba20b::t_b30f46b054be08 216
+internal/web/static/js/preview.js
+  s_ff3a36318ba20b::t_35fff31443a28c 101-103
+internal/web/static/js/selection.js
+  s_ff3a36318ba20b::t_355688a177021b 6,77-80
+  s_ff3a36318ba20b::t_35fff31443a28c 14-15
+docs/cli.md
+  s_ff3a36318ba20b::t_40d277c952db28 140,208-210,289,357-358,459
+internal/web/static/js/upload.js
+  s_ff3a36318ba20b::t_355688a177021b 6,27-29,31-35,37,49-52,54-55,66-67,91,94
+internal/cli/cp.go
+  s_ff3a36318ba20b::t_b30f46b054be08 435,440,442
+  s_ff3a36318ba20b::t_d8f6d11ab5acf3 441
+  s_ff3a36318ba20b::t_8faa74f84e66be 13,53,97,102,104,134-135,137,145,196,219,257,259,307-311,358-366,372,377,381,431-434,436-439,443-460
+internal/cli/review_fixes_test.go
+  s_ff3a36318ba20b::t_6d5107c326d126 9-10,132-211
+internal/web/static/js/errors.js
+  s_ff3a36318ba20b::t_355688a177021b 8-11
+internal/web/static/js/accountform.js
+  s_ff3a36318ba20b::t_355688a177021b 134,142
+  s_ff3a36318ba20b::t_6868107cba4911 5,44-48
+internal/web/static/js/table.js
+  s_ff3a36318ba20b::t_35fff31443a28c 84-91,100-106,115-117,130-135
+internal/web/server.go
+  s_ff3a36318ba20b::t_fe74c4e2165200 23
+  s_ff3a36318ba20b::t_e09d11aabbfc4d 182-184,186,189-194,196
+  s_ff3a36318ba20b::t_e73b18e2966dc4 145-147
+  s_ff3a36318ba20b::t_601b308b943b5c 485-486
+  s_ff3a36318ba20b::t_db2e545912d87f 218-220,225
+  s_ff3a36318ba20b::t_26e539e79f68e9 660-666,670-683,686,693
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.54-trip",
+  "base_commit_sha": "0b2d6fe184f490ee5cc8b2a8a11990d4b4ad0491",
+  "prompts": {},
+  "sessions": {
+    "s_ff3a36318ba20b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e3fb3d99-3e25-4a73-b7f3-72b93d3bae23",
+        "model": "claude-6abb2cb696cdf9ba0115334f"
+      },
+      "human_author": "akisaya <akikevinsama@gmail.com>"
+    }
+  }
+}
