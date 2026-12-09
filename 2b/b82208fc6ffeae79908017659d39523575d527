@@ -1,0 +1,64 @@
+internal/cli/help_test.go
+  s_ff3a36318ba20b::t_e03aacc8a535f6 14,16,30
+  s_ff3a36318ba20b::t_cb2f88a85cf66b 15
+internal/cli/cli.go
+  s_ff3a36318ba20b::t_add67b18985fd6 120,172,224
+  s_ff3a36318ba20b::t_3bf86e304b1834 225
+  s_ff3a36318ba20b::t_9cdb62aa5528dd 85-89
+  s_ff3a36318ba20b::t_e03aacc8a535f6 91,133,165,171,310,350
+  s_ff3a36318ba20b::t_a633b6720eb8ea 90
+internal/cli/account.go
+  s_ff3a36318ba20b::t_75eb6d12ed974c 17,19,24-26,28,30,51,64-65,73,77,128-199,213,215
+test/e2e-cli.sh
+  s_ff3a36318ba20b::t_7aef3e04f9680c 78
+  s_ff3a36318ba20b::t_f838f587de9e8b 24-25,28-29,72,188
+  s_ff3a36318ba20b::t_c4417bb4007bd4 27,167,189
+  s_ff3a36318ba20b::t_1decd96299e346 77
+README.md
+  s_ff3a36318ba20b::t_f838f587de9e8b 62,98-100,159
+  s_ff3a36318ba20b::t_dd325f1dadd3eb 67
+docs/development.md
+  s_ff3a36318ba20b::t_f838f587de9e8b 54
+install.sh
+  s_ff3a36318ba20b::t_f838f587de9e8b 357
+internal/cli/account_test.go
+  s_ff3a36318ba20b::t_bebe3b03c4190b 83-85
+  s_ff3a36318ba20b::t_75eb6d12ed974c 4-6,11-22,24-38,40-43,45-75,77-78,80-81
+internal/config/config.go
+  s_ff3a36318ba20b::t_e03aacc8a535f6 107,143,174
+docs/cli.md
+  s_ff3a36318ba20b::t_f838f587de9e8b 25,31,36,45-46,51,53,56-57,83,117-119,152,413,453,469
+  s_ff3a36318ba20b::t_c4417bb4007bd4 49,135
+  s_ff3a36318ba20b::t_f4d27fc8ff3114 90,94,97
+CHANGELOG.md
+  s_ff3a36318ba20b::t_81e176f674d503 9-10,23
+  s_ff3a36318ba20b::t_3d5f03c042fbc5 11-17,20-22
+  s_ff3a36318ba20b::t_516cc191b55ead 18-19
+internal/cli/fixes_test.go
+  s_ff3a36318ba20b::t_b2dd851a41c9b9 147
+  s_ff3a36318ba20b::t_e03aacc8a535f6 21,41,53,61,68,75,87,97,145-146,149-152
+test/e2e-web.sh
+  s_ff3a36318ba20b::t_f838f587de9e8b 30
+internal/cli/help.go
+  s_ff3a36318ba20b::t_f05b464690044f 82-84
+  s_ff3a36318ba20b::t_e03aacc8a535f6 21,25,77,81,86,88,90,92,115
+  s_ff3a36318ba20b::t_add67b18985fd6 78-80,85,89,91
+internal/cli/review_regression_test.go
+  s_ff3a36318ba20b::t_e03aacc8a535f6 63-65,208,229
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.4.54-trip",
+  "base_commit_sha": "2bb82208fc6ffeae79908017659d39523575d527",
+  "prompts": {},
+  "sessions": {
+    "s_ff3a36318ba20b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "e3fb3d99-3e25-4a73-b7f3-72b93d3bae23",
+        "model": "claude-6abb2cb696cdf9ba0115334f"
+      },
+      "human_author": "akisaya <akikevinsama@gmail.com>"
+    }
+  }
+}
